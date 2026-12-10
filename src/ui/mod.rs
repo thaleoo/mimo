@@ -84,7 +84,90 @@ pub fn draw(frame: &mut Frame, app: &App) {
     }
 
     draw_header(buf, header, app);
-    draw_hints(buf, footer, &app.hints());
+    if let Some(notice) = app.notice() {
+        draw_notice(buf, stage, notice);
+    }
+    if app.bar.open {
+        draw_bar(buf, footer, &app.bar);
+    } else {
+        draw_hints(buf, footer, &app.hints());
+    }
+}
+
+/// Feedback from the bar, just above the footer, wrapped and centered.
+fn draw_notice(buf: &mut Buffer, stage: Rect, notice: &str) {
+    let width = stage.width.saturating_sub(4) as usize;
+    if width < 8 || stage.height < 3 {
+        return;
+    }
+    let mut lines: Vec<String> = Vec::new();
+    for word in notice.split(' ') {
+        match lines.last_mut() {
+            Some(line) if line.chars().count() + 1 + word.chars().count() <= width => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.chars().take(width).collect()),
+        }
+    }
+    let lines = &lines[..lines.len().min(3)];
+    let top = stage.bottom().saturating_sub(lines.len() as u16);
+    for (i, line) in lines.iter().enumerate() {
+        let len = line.chars().count() as u16;
+        let x = stage.x + (stage.width.saturating_sub(len)) / 2;
+        let y = top + i as u16;
+        // Clear the row under the text so the stage doesn't show through.
+        for cx in x.saturating_sub(1)..(x + len + 1).min(stage.right()) {
+            if let Some(cell) = buf.cell_mut((cx, y)) {
+                cell.set_symbol(" ");
+            }
+        }
+        buf.set_string(x, y, line, style(DIM));
+    }
+}
+
+/// `: text▏completion`, with a quiet reminder of the keys on the right.
+/// It fades in as it opens, and fades again when about to close itself.
+fn draw_bar(buf: &mut Buffer, area: Rect, bar: &crate::bar::Bar) {
+    let fading = if bar.text.is_empty() {
+        ((crate::bar::IDLE_CLOSE - bar.idle) / 1.5).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let opening = (bar.age / 0.15).clamp(0.0, 1.0);
+    let strength = fading.min(opening);
+    let prompt_color = FAINT.mix(EYE, strength);
+    let text_color = FAINT.mix(TEXT, strength);
+
+    let width = area.width as usize;
+    let mut x = area.x;
+    buf.set_string(x, area.y, ":", style(prompt_color));
+    x += 2;
+    let room = width.saturating_sub(4);
+    // Long text scrolls: the end, where the cursor is, stays in view.
+    let count = bar.text.chars().count();
+    let shown: String = bar.text.chars().skip(count.saturating_sub(room)).collect();
+    buf.set_string(x, area.y, &shown, style(text_color));
+    x += shown.chars().count() as u16;
+    // The cursor blinks slowly, and stays on while you type.
+    let on = bar.idle < 0.6 || (bar.age * 1.6).fract() < 0.6;
+    if x < area.right() && on {
+        buf.set_string(x, area.y, "▏", style(prompt_color));
+    }
+    if let Some(rest) = bar.suggestion() {
+        let left = area.right().saturating_sub(x + 1) as usize;
+        buf.set_stringn(x + 1, area.y, &rest, left, style(FAINT));
+        x += 1 + rest.chars().count() as u16;
+    }
+    let keys = if bar.text.is_empty() {
+        "help · esc close"
+    } else {
+        "tab complete · enter go · esc close"
+    };
+    let keys_width = keys.chars().count() as u16;
+    if x + 4 + keys_width <= area.right() {
+        buf.set_string(area.right() - keys_width, area.y, keys, style(FAINT));
+    }
 }
 
 fn style(color: Rgb) -> Style {

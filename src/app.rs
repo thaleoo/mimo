@@ -5,6 +5,8 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 
 use crate::activities::{Activity, Hall, Kind, World};
+use crate::bar::{Bar, BarKey};
+use crate::command::{self, Command};
 use crate::events::{Input, Mouse, Pointer};
 use crate::home::Home;
 use crate::menu::Menu;
@@ -53,6 +55,9 @@ pub struct App {
     /// The track playing, and seconds since it started.
     track: Option<&'static str>,
     track_shown: f32,
+    /// The command bar, and a short line of feedback above the footer.
+    pub bar: Bar,
+    notice: Option<(String, f32)>,
 }
 
 impl Default for App {
@@ -70,6 +75,8 @@ impl Default for App {
             beat: 0,
             track: None,
             track_shown: 0.0,
+            bar: Bar::default(),
+            notice: None,
         }
     }
 }
@@ -133,12 +140,17 @@ impl App {
         self.view = View::Options(Options::default());
     }
 
-    /// Applies changed settings: to the sound right away, and to the file.
-    fn settings_changed(&mut self, row: Row) {
+    /// Sends the settings to the sound, and saves them.
+    fn apply_settings(&mut self) {
         sound::configure(self.settings.mix());
         if self.persist {
             self.settings.save();
         }
+    }
+
+    /// Applies a setting changed in the settings room, with a taste of it.
+    fn settings_changed(&mut self, row: Row) {
+        self.apply_settings();
         // A taste of what was just changed (the music speaks for itself).
         match row {
             Row::Music | Row::MusicVolume => {}
@@ -214,7 +226,17 @@ impl App {
     fn on_key(&mut self, key: KeyEvent) {
         let ctrl_c =
             key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c');
-        if ctrl_c || key.code == KeyCode::Char('q') {
+        if ctrl_c {
+            self.running = false;
+            return;
+        }
+        // While the bar is open, every key is typing.
+        if self.bar.open {
+            self.personality.on_input(&mut self.mimo);
+            self.bar_key(key);
+            return;
+        }
+        if key.code == KeyCode::Char('q') {
             self.running = false;
             return;
         }
@@ -232,10 +254,170 @@ impl App {
             KeyCode::Char('2') => self.open(Hall::Screensavers),
             KeyCode::Char('3') => self.open(Hall::Games),
             KeyCode::Char('4') => self.open_options(),
+            KeyCode::Char(':') => self.open_bar(),
             KeyCode::Esc => self.back(),
             // A key that only woke MIMO up does nothing else.
             _ if interrupted => {}
             code => self.dispatch_key(code),
+        }
+    }
+
+    // --- Command bar -----------------------------------------------------
+
+    pub fn open_bar(&mut self) {
+        self.bar.open();
+        self.notice = None;
+        sound::cue(Sfx::Tick);
+        // Something is about to be said: MIMO leans in.
+        self.personality.feel(Expression::Curious, 1.2);
+    }
+
+    fn close_bar(&mut self) {
+        self.bar.close();
+        sound::cue(Sfx::Back);
+    }
+
+    fn bar_key(&mut self, key: KeyEvent) {
+        let before = self.bar.text.clone();
+        match self.bar.on_key(key) {
+            BarKey::Typed => self.on_typed(&before),
+            BarKey::Run(text) => {
+                self.bar.close();
+                self.run(&text);
+            }
+            BarKey::Close => self.close_bar(),
+            BarKey::Nothing => {}
+        }
+    }
+
+    /// MIMO follows what you type: curious while it could be something,
+    /// puzzled when it can't, and a little bounce for each letter.
+    fn on_typed(&mut self, before: &str) {
+        let text = self.bar.text.to_lowercase();
+        if text.len() > before.len() {
+            self.mimo.squash(0.06);
+        }
+        let named = |t: &str| t.split_whitespace().any(|w| w == "mimo");
+        let feeling = if named(&text) && !named(&before.to_lowercase()) {
+            self.personality.speak("hi!", 1.2);
+            Expression::Happy
+        } else if text.trim().is_empty() {
+            Expression::Curious
+        } else if let Some(found) = command::parse(&text) {
+            match found {
+                Command::Play(_) | Command::Random(_) => Expression::Excited,
+                Command::Sleep => Expression::Sleepy,
+                Command::Quit => Expression::Surprised,
+                _ => Expression::Happy,
+            }
+        } else if command::promising(&text) {
+            Expression::Curious
+        } else {
+            Expression::Confused
+        };
+        self.personality.feel(feeling, 1.0);
+    }
+
+    fn notify(&mut self, text: impl Into<String>, seconds: f32) {
+        self.notice = Some((text.into(), seconds));
+    }
+
+    pub fn notice(&self) -> Option<&str> {
+        self.notice.as_ref().map(|(text, _)| text.as_str())
+    }
+
+    /// Carries out what was typed in the bar.
+    pub fn run(&mut self, text: &str) {
+        let Some(found) = command::parse(text) else {
+            self.personality.feel(Expression::Confused, 1.6);
+            self.personality.speak("mm", 1.2);
+            self.notify(format!("“{text}”? try help"), 3.0);
+            return;
+        };
+        sound::cue(Sfx::Choose);
+        match found {
+            Command::Home => self.go_home(),
+            Command::Open(hall) => self.open(hall),
+            Command::Settings => self.open_options(),
+            Command::Play(kind) => self.play(kind, false),
+            Command::Random(hall) => {
+                let kinds: Vec<Kind> = match hall {
+                    Some(hall) => hall.kinds().to_vec(),
+                    None => [Hall::Screensavers, Hall::Games]
+                        .iter()
+                        .flat_map(|h| h.kinds().iter().copied())
+                        .collect(),
+                };
+                let kind = kinds[fastrand::usize(..kinds.len())];
+                self.play(kind, false);
+                self.notify(format!("mimo picks: {}", kind.name()), 2.5);
+            }
+            Command::Music(on) => {
+                self.settings.music = on.unwrap_or(!self.settings.music);
+                self.apply_settings();
+                let note = match (self.settings.music, self.settings.sound) {
+                    (true, false) => "♪ music on, but sound is off · try unmute",
+                    (true, true) => "♪ music on",
+                    (false, _) => "music off",
+                };
+                self.notify(note, 2.5);
+                self.personality.feel(Expression::Happy, 1.2);
+            }
+            Command::NextSong => {
+                if self.settings.sound && self.settings.music {
+                    sound::next_track();
+                    self.notify("♪ next song", 2.0);
+                    self.personality.feel(Expression::Curious, 1.0);
+                } else {
+                    self.notify("no music playing · try music", 2.5);
+                }
+            }
+            Command::Volume(level) => {
+                self.settings.volume = level;
+                self.apply_settings();
+                sound::cue(Sfx::Hi);
+                self.notify(format!("volume {level}"), 2.0);
+            }
+            Command::Sound(on) => {
+                self.settings.sound = on;
+                self.apply_settings();
+                sound::cue(Sfx::Hi);
+                self.notify(if on { "sound on" } else { "sound off" }, 2.0);
+                let feeling = if on {
+                    Expression::Happy
+                } else {
+                    Expression::Sleepy
+                };
+                self.personality.feel(feeling, 1.0);
+            }
+            Command::Sleep => {
+                self.go_home();
+                self.personality.doze_off();
+                self.notify("goodnight", 2.0);
+            }
+            Command::Wake => {
+                self.personality.feel(Expression::Happy, 1.5);
+                self.personality.speak("hi!", 1.2);
+            }
+            Command::Pet => {
+                self.go_home();
+                self.personality.on_pet(&mut self.mimo);
+            }
+            Command::Hello => {
+                self.personality.feel(Expression::Happy, 1.5);
+                self.personality.speak("hi!", 1.5);
+            }
+            Command::Love => {
+                self.mimo.squash(0.5);
+                self.personality.feel(Expression::Happy, 2.5);
+                self.personality.speak("hehe", 1.5);
+            }
+            Command::Help => {
+                // Help keeps the bar open, to try something right away.
+                self.bar.open();
+                self.notify(command::HELP, 10.0);
+            }
+            Command::Quit => self.running = false,
         }
     }
 
@@ -433,8 +615,22 @@ impl App {
             }
         }
 
+        if self.bar.update(dt) {
+            self.close_bar();
+        }
+        if let Some((_, left)) = &mut self.notice {
+            *left -= dt;
+            if *left <= 0.0 {
+                self.notice = None;
+            }
+        }
+        // A game waits while you type.
+        let typing_in_game = self.bar.open
+            && matches!(&self.view, View::Playing(r) if r.activity.kind().hall() == Hall::Games);
+
         let size = self.stage_px();
         match &mut self.view {
+            View::Playing(_) if typing_in_game => {}
             View::Home => self.home.update(dt),
             View::Menu(menu) => {
                 let picked = menu.update(dt, &mut self.personality);
@@ -462,6 +658,15 @@ impl App {
                     self.go_home();
                 }
             }
+        }
+        // While you type, MIMO watches the cursor at the bottom.
+        let watching = self.bar.open
+            && !matches!(&self.view, View::Playing(r) if r.activity.kind().hall() == Hall::Screensavers);
+        if watching && self.stage.width > 0 {
+            let column = 4.0 + self.bar.text.chars().count() as f32;
+            let half = self.stage.width as f32 / 2.0;
+            self.mimo
+                .look(((column - half) / half).clamp(-1.0, 1.0), 0.95);
         }
         self.mimo.update(dt);
     }
@@ -500,6 +705,7 @@ impl App {
                 ("2", "screensavers"),
                 ("3", "games"),
                 ("4", "settings"),
+                (":", "commands"),
                 ("e", "faces"),
                 ("q", "quit"),
                 ("←→↑↓", "look"),
@@ -555,6 +761,116 @@ mod tests {
             View::Menu(m) => Some(m.hall),
             _ => None,
         }
+    }
+
+    fn type_line(app: &mut App, text: &str) {
+        for c in text.chars() {
+            press(app, KeyCode::Char(c));
+        }
+    }
+
+    #[test]
+    fn the_bar_opens_with_colon_and_runs_commands() {
+        let mut app = app();
+        press(&mut app, KeyCode::Char(':'));
+        assert!(app.bar.open);
+        // q is just a letter while typing.
+        type_line(&mut app, "aquarium");
+        assert!(app.is_running());
+        press(&mut app, KeyCode::Enter);
+        assert!(!app.bar.open);
+        assert_eq!(playing(&app), Some((Kind::Aquarium, false)));
+
+        press(&mut app, KeyCode::Char(':'));
+        type_line(&mut app, "gam");
+        press(&mut app, KeyCode::Tab);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(hall(&app), Some(Hall::Games));
+
+        press(&mut app, KeyCode::Char(':'));
+        type_line(&mut app, "volume 3");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.settings.volume, 3);
+        assert_eq!(app.notice(), Some("volume 3"));
+
+        press(&mut app, KeyCode::Char(':'));
+        type_line(&mut app, "music");
+        press(&mut app, KeyCode::Enter);
+        assert!(app.settings.music);
+
+        press(&mut app, KeyCode::Char(':'));
+        type_line(&mut app, "quit");
+        press(&mut app, KeyCode::Enter);
+        assert!(!app.is_running());
+    }
+
+    #[test]
+    fn mimo_is_puzzled_by_nonsense_and_help_keeps_the_bar_open() {
+        let mut app = app();
+        press(&mut app, KeyCode::Char(':'));
+        type_line(&mut app, "xqz");
+        app.update(0.05);
+        assert_eq!(app.mimo.expression(), Expression::Confused);
+        press(&mut app, KeyCode::Enter);
+        assert!(app.notice().is_some_and(|n| n.contains("try help")));
+        assert!(matches!(app.view, View::Home));
+
+        press(&mut app, KeyCode::Char(':'));
+        type_line(&mut app, "help");
+        press(&mut app, KeyCode::Enter);
+        assert!(app.bar.open);
+        assert!(app.notice().is_some_and(|n| n.contains("volume")));
+    }
+
+    #[test]
+    fn an_empty_bar_closes_by_itself_and_esc_closes_it() {
+        let mut app = app();
+        press(&mut app, KeyCode::Char(':'));
+        for _ in 0..((crate::bar::IDLE_CLOSE + 0.5) / 0.1) as usize {
+            app.update(0.1);
+        }
+        assert!(!app.bar.open);
+
+        press(&mut app, KeyCode::Char(':'));
+        type_line(&mut app, "pon");
+        for _ in 0..100 {
+            app.update(0.1);
+        }
+        assert!(app.bar.open, "text keeps it open");
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.bar.open);
+        assert!(matches!(app.view, View::Home), "esc only closed the bar");
+    }
+
+    #[test]
+    fn a_game_waits_while_you_type() {
+        let mut app = app();
+        app.play(Kind::Runner, false);
+        press(&mut app, KeyCode::Char(':'));
+        let before = match &app.view {
+            View::Playing(r) => r.activity.status(),
+            _ => unreachable!(),
+        };
+        for _ in 0..50 {
+            app.update(0.1);
+        }
+        let after = match &app.view {
+            View::Playing(r) => r.activity.status(),
+            _ => unreachable!(),
+        };
+        assert_eq!(before, after);
+    }
+
+    #[test]
+    fn sleep_sends_mimo_to_sleep_soon() {
+        let mut app = app();
+        press(&mut app, KeyCode::Char(':'));
+        type_line(&mut app, "sleep");
+        press(&mut app, KeyCode::Enter);
+        for _ in 0..60 {
+            app.update(0.1);
+        }
+        assert!(app.personality.is_asleep());
     }
 
     #[test]

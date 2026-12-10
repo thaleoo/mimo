@@ -3,6 +3,8 @@
 mod activities;
 mod anim;
 mod app;
+mod bar;
+mod command;
 mod events;
 mod home;
 mod menu;

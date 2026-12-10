@@ -30,6 +30,7 @@ Best in a terminal with truecolor (it falls back to 256 colors when
 | ------------ | ------------ | ----------------------------------------- |
 | anywhere     | `1` `2` `3`  | home, screensavers, games                 |
 |              | `4`          | settings                                  |
+|              | `:`          | command bar                               |
 |              | `esc`        | one step back                             |
 |              | `q`          | quit                                      |
 | home         | `space`      | pet MIMO                                  |
@@ -52,6 +53,21 @@ click a card; in Pong your paddle follows the pointer; in the aquarium a
 click drops a snack where you click.
 
 MIMO also notices when you come back to its terminal window after a while.
+
+## Command bar
+
+Press `:` anywhere and a line opens at the bottom. Type and press enter:
+
+- `home`, `games`, `screensavers`, `settings`
+- `pong`, `play fish`, `voyage`… any activity by name; `play` or `random`
+  for a surprise
+- `music`, `music off`, `next`, `volume 7`, `mute`, `unmute`
+- `sleep`, `wake`, `pet`, `hello`, `love`, `help`, `quit`
+
+`tab` (or `→`) completes, `↑`/`↓` bring back earlier lines, `esc` closes it,
+and an empty bar slips away by itself after a few seconds. MIMO watches
+the cursor while you type: curious while it could become something, puzzled
+when it can't, happy when you write its name. Games wait while you type.
 
 ## Sound
 

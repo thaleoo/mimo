@@ -188,6 +188,18 @@ impl Personality {
         self.night = night;
     }
 
+    /// Says something on request (from the command bar).
+    pub fn speak(&mut self, words: &'static str, seconds: f32) {
+        self.say(words, seconds);
+    }
+
+    /// Told to sleep: a yawn, and it nods off within a few seconds.
+    pub fn doze_off(&mut self) {
+        sound::cue(Sfx::Yawn);
+        self.enter(State::Drowsy);
+        self.state_limit = 3.0;
+    }
+
     /// Says something: the words float by MIMO and it makes the sound.
     fn say(&mut self, words: &'static str, seconds: f32) {
         self.words = Some((words, seconds));
