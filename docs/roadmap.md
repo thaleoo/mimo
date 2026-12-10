@@ -31,9 +31,10 @@ La regla para clasificar:
 | Luciérnagas     | hecho  | MIMO sigue una con la mirada |
 | Acuario         | hecho  | peces, burbujas, plantas; espacio o clic da comida |
 | DVD             | hecho  | los ojos rebotan; esquina = cambio de color y emoción |
-| Noche estrellada| hecho  | estrella fugaz: MIMO cierra los ojos y pide un deseo |
+| Noche estrellada| hecho  | en una colina: vía láctea, luna, cabaña, satélites; pide deseos a estrellas fugaces |
 | Lluvia          | hecho  | gotas y salpicaduras; un trueno lo despierta asustado |
 | Nieve           | hecho  | se le acumula encima de los ojos y se la sacude |
+| Viaje           | hecho  | gigante con anillos, mundo con ciudades, galaxia, nebulosa, agujero negro, estrella |
 
 ### Juegos
 

@@ -17,6 +17,7 @@ pub mod simon;
 pub mod slide;
 pub mod snow;
 pub mod stare;
+pub mod voyage;
 
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::KeyCode;
@@ -39,6 +40,7 @@ use shells::Shells;
 use simon::Simon;
 use snow::Snow;
 use stare::Stare;
+use voyage::Voyage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hall {
@@ -64,6 +66,7 @@ impl Hall {
                 Kind::Night,
                 Kind::Rain,
                 Kind::Snow,
+                Kind::Voyage,
                 Kind::Dvd,
             ],
             Hall::Games => &[
@@ -86,6 +89,7 @@ pub enum Kind {
     Night,
     Rain,
     Snow,
+    Voyage,
     Dvd,
     Simon,
     Shells,
@@ -99,12 +103,13 @@ pub enum Kind {
 impl Kind {
     /// The screensaver MIMO puts on by itself. At night it prefers the sky.
     pub fn pick_screensaver(night: bool) -> Kind {
-        let weights: [(Kind, f32); 6] = [
+        let weights: [(Kind, f32); 7] = [
             (Kind::Fireflies, if night { 3.0 } else { 2.0 }),
             (Kind::Aquarium, 2.0),
             (Kind::Night, if night { 4.0 } else { 0.5 }),
             (Kind::Rain, 1.5),
             (Kind::Snow, 1.0),
+            (Kind::Voyage, if night { 3.0 } else { 2.0 }),
             (Kind::Dvd, if night { 0.5 } else { 1.5 }),
         ];
         let total: f32 = weights.iter().map(|(_, w)| w).sum();
@@ -125,6 +130,7 @@ impl Kind {
             | Kind::Night
             | Kind::Rain
             | Kind::Snow
+            | Kind::Voyage
             | Kind::Dvd => Hall::Screensavers,
             Kind::Simon
             | Kind::Shells
@@ -143,6 +149,7 @@ impl Kind {
             Kind::Night => "night sky",
             Kind::Rain => "rain",
             Kind::Snow => "snow",
+            Kind::Voyage => "voyage",
             Kind::Dvd => "dvd",
             Kind::Simon => "follow the eyes",
             Kind::Shells => "shell game",
@@ -161,6 +168,7 @@ impl Kind {
             Kind::Night => "make a wish",
             Kind::Rain => "listen, and mind the thunder",
             Kind::Snow => "it piles up on its eyes",
+            Kind::Voyage => "planets, galaxies, someone",
             Kind::Dvd => "bounce into a corner",
             Kind::Simon => "repeat where it looks",
             Kind::Shells => "find the ball. trust it?",
@@ -187,6 +195,7 @@ pub enum Activity {
     Night(Night),
     Rain(Rain),
     Snow(Snow),
+    Voyage(Voyage),
     Dvd(Dvd),
     Simon(Simon),
     Shells(Shells),
@@ -205,6 +214,7 @@ impl Activity {
             Kind::Night => Activity::Night(Night::default()),
             Kind::Rain => Activity::Rain(Rain::default()),
             Kind::Snow => Activity::Snow(Snow::default()),
+            Kind::Voyage => Activity::Voyage(Voyage::default()),
             Kind::Dvd => Activity::Dvd(Dvd::default()),
             Kind::Simon => Activity::Simon(Simon::default()),
             Kind::Shells => Activity::Shells(Shells::default()),
@@ -223,6 +233,7 @@ impl Activity {
             Activity::Night(_) => Kind::Night,
             Activity::Rain(_) => Kind::Rain,
             Activity::Snow(_) => Kind::Snow,
+            Activity::Voyage(_) => Kind::Voyage,
             Activity::Dvd(_) => Kind::Dvd,
             Activity::Simon(_) => Kind::Simon,
             Activity::Shells(_) => Kind::Shells,
@@ -241,6 +252,7 @@ impl Activity {
             Activity::Night(a) => a.update(dt, world),
             Activity::Rain(a) => a.update(dt, world),
             Activity::Snow(a) => a.update(dt, world),
+            Activity::Voyage(a) => a.update(dt, world),
             Activity::Dvd(a) => a.update(dt, world),
             Activity::Simon(a) => a.update(dt, world),
             Activity::Shells(a) => a.update(dt, world),
@@ -260,6 +272,12 @@ impl Activity {
             | Activity::Rain(_)
             | Activity::Snow(_)
             | Activity::Dvd(_) => false,
+            Activity::Voyage(a) => {
+                if key == KeyCode::Char(' ') {
+                    a.next();
+                }
+                key == KeyCode::Char(' ')
+            }
             Activity::Aquarium(a) => a.on_key(key),
             Activity::Simon(a) => a.on_key(key, world),
             Activity::Shells(a) => a.on_key(key, world),
@@ -278,6 +296,7 @@ impl Activity {
             | Activity::Night(_)
             | Activity::Rain(_)
             | Activity::Snow(_)
+            | Activity::Voyage(_)
             | Activity::Dvd(_) => false,
             Activity::Aquarium(a) => a.on_mouse(pointer, at),
             Activity::Simon(a) => a.on_mouse(pointer, at, world),
@@ -298,6 +317,7 @@ impl Activity {
             Activity::Night(a) => a.draw(canvas, mimo),
             Activity::Rain(a) => a.draw(canvas, mimo),
             Activity::Snow(a) => a.draw(canvas, mimo),
+            Activity::Voyage(a) => a.draw(canvas, mimo),
             Activity::Dvd(a) => a.draw(canvas, mimo),
             Activity::Simon(a) => a.draw(canvas, mimo),
             Activity::Shells(a) => a.draw(canvas, mimo),
@@ -324,6 +344,7 @@ impl Activity {
             | Activity::Night(_)
             | Activity::Rain(_)
             | Activity::Snow(_)
+            | Activity::Voyage(_)
             | Activity::Dvd(_) => {}
         }
     }
@@ -336,6 +357,7 @@ impl Activity {
                 1 => "dvd · 1 corner".to_string(),
                 n => format!("dvd · {n} corners"),
             },
+            Activity::Voyage(a) => a.status(),
             other => other.kind().name().to_string(),
         }
     }
@@ -348,6 +370,7 @@ impl Activity {
             | Activity::Snow(_)
             | Activity::Dvd(_) => &[("←→", "next")],
             Activity::Aquarium(_) => &[("space", "feed"), ("←→", "next")],
+            Activity::Voyage(_) => &[("space", "fly on"), ("←→", "next")],
             Activity::Simon(_) => &[("←→↑↓", "repeat"), ("enter", "again")],
             Activity::Shells(_) => &[("←→", "choose"), ("enter", "lift")],
             Activity::Stare(_) => &[("space", "start"), ("any key", "blink")],
@@ -393,6 +416,6 @@ mod tests {
             }
         }
         let total = Hall::Screensavers.kinds().len() + Hall::Games.kinds().len();
-        assert_eq!(total, 13, "a kind is missing from its hall");
+        assert_eq!(total, 14, "a kind is missing from its hall");
     }
 }

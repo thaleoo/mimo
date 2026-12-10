@@ -3,6 +3,7 @@
 pub mod canvas;
 pub mod eyes;
 pub mod menu;
+pub mod noise;
 pub mod palette;
 
 use ratatui::Frame;
