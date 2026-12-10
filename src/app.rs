@@ -115,8 +115,9 @@ impl App {
         });
         let feeling = match kind {
             Kind::Dvd => Expression::Happy,
-            Kind::Pong | Kind::Simon | Kind::Reflex | Kind::Runner => Expression::Excited,
+            Kind::Pong | Kind::Simon | Kind::Runner | Kind::Breakout => Expression::Excited,
             Kind::Stare | Kind::Shells => Expression::Mischievous,
+            Kind::Catch => Expression::Happy,
             Kind::Fireflies | Kind::Aquarium | Kind::Night | Kind::Snow => Expression::Curious,
             Kind::Rain => Expression::Sleepy,
         };

@@ -5,14 +5,16 @@
 
 pub mod ambient;
 pub mod aquarium;
+pub mod breakout;
+pub mod catch;
 pub mod dvd;
 pub mod night;
 pub mod pong;
 pub mod rain;
-pub mod reflex;
 pub mod runner;
 pub mod shells;
 pub mod simon;
+pub mod slide;
 pub mod snow;
 pub mod stare;
 
@@ -26,11 +28,12 @@ use crate::mimo::personality::Personality;
 use crate::ui::canvas::PixelCanvas;
 use ambient::Ambient;
 use aquarium::Aquarium;
+use breakout::Breakout;
+use catch::Catch;
 use dvd::Dvd;
 use night::Night;
 use pong::Pong;
 use rain::Rain;
-use reflex::Reflex;
 use runner::Runner;
 use shells::Shells;
 use simon::Simon;
@@ -67,8 +70,9 @@ impl Hall {
                 Kind::Simon,
                 Kind::Shells,
                 Kind::Stare,
-                Kind::Reflex,
                 Kind::Runner,
+                Kind::Breakout,
+                Kind::Catch,
                 Kind::Pong,
             ],
         }
@@ -86,8 +90,9 @@ pub enum Kind {
     Simon,
     Shells,
     Stare,
-    Reflex,
     Runner,
+    Breakout,
+    Catch,
     Pong,
 }
 
@@ -121,9 +126,13 @@ impl Kind {
             | Kind::Rain
             | Kind::Snow
             | Kind::Dvd => Hall::Screensavers,
-            Kind::Simon | Kind::Shells | Kind::Stare | Kind::Reflex | Kind::Runner | Kind::Pong => {
-                Hall::Games
-            }
+            Kind::Simon
+            | Kind::Shells
+            | Kind::Stare
+            | Kind::Runner
+            | Kind::Breakout
+            | Kind::Catch
+            | Kind::Pong => Hall::Games,
         }
     }
 
@@ -138,7 +147,8 @@ impl Kind {
             Kind::Simon => "follow the eyes",
             Kind::Shells => "shell game",
             Kind::Stare => "staring contest",
-            Kind::Reflex => "reflexes",
+            Kind::Breakout => "breakout",
+            Kind::Catch => "catch",
             Kind::Runner => "runner",
             Kind::Pong => "eye pong",
         }
@@ -155,7 +165,8 @@ impl Kind {
             Kind::Simon => "repeat where it looks",
             Kind::Shells => "find the ball. trust it?",
             Kind::Stare => "don't blink first",
-            Kind::Reflex => "look where it looks, fast",
+            Kind::Breakout => "its face is the paddle",
+            Kind::Catch => "stars yes, rocks no",
             Kind::Runner => "jump the cables, duck the bugs",
             Kind::Pong => "you against mimo",
         }
@@ -180,7 +191,8 @@ pub enum Activity {
     Simon(Simon),
     Shells(Shells),
     Stare(Stare),
-    Reflex(Reflex),
+    Breakout(Breakout),
+    Catch(Catch),
     Runner(Runner),
     Pong(Pong),
 }
@@ -197,7 +209,8 @@ impl Activity {
             Kind::Simon => Activity::Simon(Simon::default()),
             Kind::Shells => Activity::Shells(Shells::default()),
             Kind::Stare => Activity::Stare(Stare::default()),
-            Kind::Reflex => Activity::Reflex(Reflex::default()),
+            Kind::Breakout => Activity::Breakout(Breakout::default()),
+            Kind::Catch => Activity::Catch(Catch::default()),
             Kind::Runner => Activity::Runner(Runner::default()),
             Kind::Pong => Activity::Pong(Pong::default()),
         }
@@ -214,7 +227,8 @@ impl Activity {
             Activity::Simon(_) => Kind::Simon,
             Activity::Shells(_) => Kind::Shells,
             Activity::Stare(_) => Kind::Stare,
-            Activity::Reflex(_) => Kind::Reflex,
+            Activity::Breakout(_) => Kind::Breakout,
+            Activity::Catch(_) => Kind::Catch,
             Activity::Runner(_) => Kind::Runner,
             Activity::Pong(_) => Kind::Pong,
         }
@@ -231,7 +245,8 @@ impl Activity {
             Activity::Simon(a) => a.update(dt, world),
             Activity::Shells(a) => a.update(dt, world),
             Activity::Stare(a) => a.update(dt, world),
-            Activity::Reflex(a) => a.update(dt, world),
+            Activity::Breakout(a) => a.update(dt, world),
+            Activity::Catch(a) => a.update(dt, world),
             Activity::Runner(a) => a.update(dt, world),
             Activity::Pong(a) => a.update(dt, world),
         }
@@ -249,7 +264,8 @@ impl Activity {
             Activity::Simon(a) => a.on_key(key, world),
             Activity::Shells(a) => a.on_key(key, world),
             Activity::Stare(a) => a.on_key(key, world),
-            Activity::Reflex(a) => a.on_key(key, world),
+            Activity::Breakout(a) => a.on_key(key, world),
+            Activity::Catch(a) => a.on_key(key, world),
             Activity::Runner(a) => a.on_key(key, world),
             Activity::Pong(a) => a.on_key(key, world),
         }
@@ -267,7 +283,8 @@ impl Activity {
             Activity::Simon(a) => a.on_mouse(pointer, at, world),
             Activity::Shells(a) => a.on_mouse(pointer, at, world),
             Activity::Stare(a) => a.on_mouse(pointer, world),
-            Activity::Reflex(a) => a.on_mouse(pointer, at, world),
+            Activity::Breakout(a) => a.on_mouse(pointer, at, world),
+            Activity::Catch(a) => a.on_mouse(pointer, at, world),
             Activity::Runner(a) => a.on_mouse(pointer, world),
             Activity::Pong(a) => a.on_mouse(pointer, at),
         }
@@ -285,7 +302,8 @@ impl Activity {
             Activity::Simon(a) => a.draw(canvas, mimo),
             Activity::Shells(a) => a.draw(canvas, mimo),
             Activity::Stare(a) => a.draw(canvas, mimo),
-            Activity::Reflex(a) => a.draw(canvas, mimo),
+            Activity::Breakout(a) => a.draw(canvas, mimo),
+            Activity::Catch(a) => a.draw(canvas, mimo),
             Activity::Runner(a) => a.draw(canvas, mimo),
             Activity::Pong(a) => a.draw(canvas, mimo),
         }
@@ -297,7 +315,8 @@ impl Activity {
             Activity::Simon(a) => a.draw_text(buf, stage),
             Activity::Shells(a) => a.draw_text(buf, stage),
             Activity::Stare(a) => a.draw_text(buf, stage),
-            Activity::Reflex(a) => a.draw_text(buf, stage),
+            Activity::Breakout(a) => a.draw_text(buf, stage),
+            Activity::Catch(a) => a.draw_text(buf, stage),
             Activity::Runner(a) => a.draw_text(buf, stage),
             Activity::Pong(a) => a.draw_text(buf, stage),
             Activity::Fireflies(_)
@@ -332,7 +351,8 @@ impl Activity {
             Activity::Simon(_) => &[("←→↑↓", "repeat"), ("enter", "again")],
             Activity::Shells(_) => &[("←→", "choose"), ("enter", "lift")],
             Activity::Stare(_) => &[("space", "start"), ("any key", "blink")],
-            Activity::Reflex(_) => &[("←→↑↓", "where it looks"), ("enter", "again")],
+            Activity::Breakout(_) => &[("←→", "move"), ("space", "launch")],
+            Activity::Catch(_) => &[("←→", "move"), ("space", "start")],
             Activity::Runner(_) => &[("space", "jump"), ("↓", "duck")],
             Activity::Pong(_) => &[("↑↓", "move"), ("r", "restart"), ("p", "pause")],
         }
@@ -373,6 +393,6 @@ mod tests {
             }
         }
         let total = Hall::Screensavers.kinds().len() + Hall::Games.kinds().len();
-        assert_eq!(total, 12, "a kind is missing from its hall");
+        assert_eq!(total, 13, "a kind is missing from its hall");
     }
 }

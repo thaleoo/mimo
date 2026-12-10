@@ -17,8 +17,8 @@ Best in a terminal with truecolor (it falls back to 256 colors when
 - **Screensavers** (`2`): fireflies, aquarium, night sky, rain, snow, dvd.
   Calm things MIMO also starts on its own when you leave it alone (at night
   it prefers the sky).
-- **Games** (`3`): follow the eyes, shell game, staring contest, reflexes,
-  runner, eye pong. Pick one, or let MIMO pick.
+- **Games** (`3`): follow the eyes, shell game, staring contest, runner,
+  breakout, catch, eye pong. Pick one, or let MIMO pick.
 
 ## Keys
 

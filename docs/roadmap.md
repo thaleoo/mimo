@@ -43,10 +43,10 @@ La regla para clasificar:
 | Concurso de miradas   | hecho  | párpados que tiemblan; el primero que parpadea pierde |
 | Eye Pong              | hecho  | tus ojos son las paletas; el mouse mueve la tuya |
 | Trile                 | hecho  | tres vasos; su pista miente a veces, y su cara lo delata |
-| Reflejos              | hecho  | mira de golpe a un lado; a veces amaga y te hace caer |
+| ~~Reflejos~~          | retirado | se cambió por breakout y atrapar (7 juegos por salón) |
 | Corredor              | hecho  | salta cables, se agacha bajo bichitos; acelera hasta un tope |
-| Breakout              | idea   | un ojo es la paleta, el otro sigue la pelota nervioso |
-| Atrapar               | idea   | cosas que caen; su cara cambia según lo que atrapa |
+| Breakout              | hecho  | la cara es la paleta; el ojo que recibe la pelota hace un guiño |
+| Atrapar               | hecho  | estrellas +1, corazones +5, piedras quitan vida; su cara reacciona |
 
 Un juego no se empieza solo, pero MIMO podría **invitarte**: si lleva rato
 aburrido y tú estás presente (moviste el mouse), mira hacia el salón de juegos
@@ -138,5 +138,4 @@ Detalles a decidir:
 3. ~~Trile, reflejos, noche, lluvia, nieve, corredor~~ (hecho)
 4. Barra de comandos `:`
 5. Ritmo (meta, sigue y pausa, resumen del día, guardado local)
-6. Más juegos: breakout, atrapar
 7. Sueños e invitaciones a jugar
