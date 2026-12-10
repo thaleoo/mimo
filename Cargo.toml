@@ -1,0 +1,18 @@
+[package]
+name = "mimo"
+version = "0.1.0"
+edition = "2024"
+description = "A little creature that lives in your terminal"
+rust-version = "1.88"
+
+[dependencies]
+# Terminal UI. Re-exports crossterm and restores the terminal on panic.
+ratatui = "0.30"
+# Small, dependency-free RNG for blinks, glances and particles.
+fastrand = "2"
+# Local time for the clock and for MIMO's day/night rhythm.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"

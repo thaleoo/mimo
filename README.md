@@ -1,0 +1,66 @@
+# mimo
+
+A little creature that lives in your terminal. It has no mouth and no
+purpose: just a pair of eyes that blink, look around, react to you, get
+bored, entertain themselves and eventually fall asleep.
+
+```sh
+cargo run --release
+```
+
+Best in a terminal with truecolor (it falls back to 256 colors when
+`COLORTERM` doesn't say `truecolor`), mouse support, and at least 24×8 cells.
+
+## Rooms
+
+- **Home** (`1`): MIMO itself. Pet it, make it look around, poke it.
+- **Screensavers** (`2`): fireflies, aquarium, dvd. Calm things MIMO also
+  starts on its own when you leave it alone.
+- **Games** (`3`): follow the eyes, staring contest, eye pong. Pick one, or
+  let MIMO pick.
+
+## Keys
+
+| where        | key          | what it does                              |
+| ------------ | ------------ | ----------------------------------------- |
+| anywhere     | `1` `2` `3`  | home, screensavers, games                 |
+|              | `esc`        | one step back                             |
+|              | `q`          | quit                                      |
+| home         | `space`      | pet MIMO                                  |
+|              | `← → ↑ ↓`    | make it look somewhere (also `h j k l`)   |
+|              | `e`          | cycle through its expressions             |
+| a hall       | `← →` `enter`| choose and start                          |
+|              | `m`          | let MIMO pick                             |
+| screensavers | `← →`        | previous / next screensaver               |
+| aquarium     | `space`      | drop a snack                              |
+
+Each game shows its own keys at the bottom.
+
+## Mouse
+
+At home MIMO follows the pointer when it gets close, shuts an eye and
+complains when you click on it, giggles when you rub its eyes, and gets
+dizzy if you drag it around and let go. Scrolling over it is a little rub.
+Hovering over a sleeping MIMO makes it stir; a click wakes it up. In halls,
+click a card; in Pong your paddle follows the pointer; in the aquarium a
+click drops a snack where you click.
+
+MIMO also notices when you come back to its terminal window after a while.
+
+## How it's built
+
+- `mimo/`: the creature. `Mimo` is the body (springs for eye shapes, gaze,
+  blinks, sleep, glow); `personality.rs` is the mind (moods, glances,
+  reactions, idle progression, wishes, day and night).
+- `home.rs`, `menu.rs`: the rooms. `activities/`: one small module per
+  screensaver or game, each in its hall.
+- `ui/`: a half-block pixel canvas (`▀▄█`, two square-ish pixels per cell),
+  the eye rasterizer, the hall cards and the layout.
+- `events.rs` + `main.rs`: a non-blocking ~30 fps loop with mouse and focus.
+
+```sh
+cargo test                                   # unit tests
+cargo test preview -- --ignored --nocapture  # print every expression as text
+```
+
+Ideas and direction: [`docs/roadmap.md`](docs/roadmap.md).

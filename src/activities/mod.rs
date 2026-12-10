@@ -1,0 +1,247 @@
+//! Things MIMO can do besides looking at you, grouped in two halls:
+//! screensavers (calm things MIMO also does on its own when idle) and games
+//! (things you play together). Each activity is a small, independent mode:
+//! it updates itself, may steer MIMO's gaze and mood, and draws onto the stage.
+
+pub mod ambient;
+pub mod aquarium;
+pub mod dvd;
+pub mod pong;
+pub mod simon;
+pub mod stare;
+
+use ratatui::buffer::Buffer;
+use ratatui::crossterm::event::KeyCode;
+use ratatui::layout::Rect;
+
+use crate::events::Pointer;
+use crate::mimo::Mimo;
+use crate::mimo::personality::Personality;
+use crate::ui::canvas::PixelCanvas;
+use ambient::Ambient;
+use aquarium::Aquarium;
+use dvd::Dvd;
+use pong::Pong;
+use simon::Simon;
+use stare::Stare;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hall {
+    /// Calm, hands-off things. MIMO picks these itself when left alone.
+    Screensavers,
+    /// Things to play with MIMO.
+    Games,
+}
+
+impl Hall {
+    pub fn label(self) -> &'static str {
+        match self {
+            Hall::Screensavers => "screensavers",
+            Hall::Games => "games",
+        }
+    }
+
+    pub fn kinds(self) -> &'static [Kind] {
+        match self {
+            Hall::Screensavers => &[Kind::Fireflies, Kind::Aquarium, Kind::Dvd],
+            Hall::Games => &[Kind::Simon, Kind::Stare, Kind::Pong],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Fireflies,
+    Aquarium,
+    Dvd,
+    Simon,
+    Stare,
+    Pong,
+}
+
+impl Kind {
+    pub fn hall(self) -> Hall {
+        match self {
+            Kind::Fireflies | Kind::Aquarium | Kind::Dvd => Hall::Screensavers,
+            Kind::Simon | Kind::Stare | Kind::Pong => Hall::Games,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Fireflies => "fireflies",
+            Kind::Aquarium => "aquarium",
+            Kind::Dvd => "dvd",
+            Kind::Simon => "follow the eyes",
+            Kind::Stare => "staring contest",
+            Kind::Pong => "eye pong",
+        }
+    }
+
+    pub fn blurb(self) -> &'static str {
+        match self {
+            Kind::Fireflies => "drift and glow",
+            Kind::Aquarium => "fish, bubbles, snacks",
+            Kind::Dvd => "bounce into a corner",
+            Kind::Simon => "repeat where it looks",
+            Kind::Stare => "don't blink first",
+            Kind::Pong => "you against mimo",
+        }
+    }
+}
+
+/// What an activity can touch each frame.
+pub struct World<'a> {
+    pub mimo: &'a mut Mimo,
+    pub personality: &'a mut Personality,
+    /// Stage size in pixels.
+    pub size: (f32, f32),
+}
+
+pub enum Activity {
+    Fireflies(Ambient),
+    Aquarium(Aquarium),
+    Dvd(Dvd),
+    Simon(Simon),
+    Stare(Stare),
+    Pong(Pong),
+}
+
+impl Activity {
+    pub fn new(kind: Kind) -> Self {
+        match kind {
+            Kind::Fireflies => Activity::Fireflies(Ambient::default()),
+            Kind::Aquarium => Activity::Aquarium(Aquarium::default()),
+            Kind::Dvd => Activity::Dvd(Dvd::default()),
+            Kind::Simon => Activity::Simon(Simon::default()),
+            Kind::Stare => Activity::Stare(Stare::default()),
+            Kind::Pong => Activity::Pong(Pong::default()),
+        }
+    }
+
+    pub fn kind(&self) -> Kind {
+        match self {
+            Activity::Fireflies(_) => Kind::Fireflies,
+            Activity::Aquarium(_) => Kind::Aquarium,
+            Activity::Dvd(_) => Kind::Dvd,
+            Activity::Simon(_) => Kind::Simon,
+            Activity::Stare(_) => Kind::Stare,
+            Activity::Pong(_) => Kind::Pong,
+        }
+    }
+
+    pub fn update(&mut self, dt: f32, world: World) {
+        match self {
+            Activity::Fireflies(a) => a.update(dt, world),
+            Activity::Aquarium(a) => a.update(dt, world),
+            Activity::Dvd(a) => a.update(dt, world),
+            Activity::Simon(a) => a.update(dt, world),
+            Activity::Stare(a) => a.update(dt, world),
+            Activity::Pong(a) => a.update(dt, world),
+        }
+    }
+
+    /// Returns `true` if the activity used the key.
+    pub fn on_key(&mut self, key: KeyCode, world: World) -> bool {
+        match self {
+            Activity::Fireflies(_) | Activity::Dvd(_) => false,
+            Activity::Aquarium(a) => a.on_key(key),
+            Activity::Simon(a) => a.on_key(key, world),
+            Activity::Stare(a) => a.on_key(key, world),
+            Activity::Pong(a) => a.on_key(key, world),
+        }
+    }
+
+    /// A pointer event at `at` (stage pixels). Returns `true` if used.
+    pub fn on_mouse(&mut self, pointer: Pointer, at: (f32, f32), world: World) -> bool {
+        match self {
+            Activity::Fireflies(_) | Activity::Dvd(_) => false,
+            Activity::Aquarium(a) => a.on_mouse(pointer, at),
+            Activity::Simon(a) => a.on_mouse(pointer, at, world),
+            Activity::Stare(a) => a.on_mouse(pointer, world),
+            Activity::Pong(a) => a.on_mouse(pointer, at),
+        }
+    }
+
+    /// Draws the activity; returns where sleepy "z"s and words should go.
+    pub fn draw(&self, canvas: &mut PixelCanvas, mimo: &Mimo) -> (f32, f32) {
+        match self {
+            Activity::Fireflies(a) => a.draw(canvas, mimo),
+            Activity::Aquarium(a) => a.draw(canvas, mimo),
+            Activity::Dvd(a) => a.draw(canvas, mimo),
+            Activity::Simon(a) => a.draw(canvas, mimo),
+            Activity::Stare(a) => a.draw(canvas, mimo),
+            Activity::Pong(a) => a.draw(canvas, mimo),
+        }
+    }
+
+    /// Text drawn over the stage (scores, messages).
+    pub fn draw_text(&self, buf: &mut Buffer, stage: Rect) {
+        match self {
+            Activity::Simon(a) => a.draw_text(buf, stage),
+            Activity::Stare(a) => a.draw_text(buf, stage),
+            Activity::Pong(a) => a.draw_text(buf, stage),
+            Activity::Fireflies(_) | Activity::Aquarium(_) | Activity::Dvd(_) => {}
+        }
+    }
+
+    /// Short label for the header.
+    pub fn status(&self) -> String {
+        match self {
+            Activity::Dvd(a) => match a.corners() {
+                0 => "dvd".to_string(),
+                1 => "dvd · 1 corner".to_string(),
+                n => format!("dvd · {n} corners"),
+            },
+            other => other.kind().name().to_string(),
+        }
+    }
+
+    pub fn hints(&self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Activity::Fireflies(_) | Activity::Dvd(_) => &[("←→", "next")],
+            Activity::Aquarium(_) => &[("space", "feed"), ("←→", "next")],
+            Activity::Simon(_) => &[("←→↑↓", "repeat"), ("enter", "again")],
+            Activity::Stare(_) => &[("space", "start"), ("any key", "blink")],
+            Activity::Pong(_) => &[("↑↓", "move"), ("r", "restart"), ("p", "pause")],
+        }
+    }
+}
+
+/// Rescales a coordinate when the stage changes size.
+fn rescale(value: f32, old: f32, new: f32) -> f32 {
+    if old > 0.0 { value * new / old } else { value }
+}
+
+/// Writes `text` centered on a stage row, clipped to the stage.
+fn centered_text(buf: &mut Buffer, stage: Rect, y: u16, text: &str, color: ratatui::style::Color) {
+    if y < stage.y || y >= stage.bottom() {
+        return;
+    }
+    let width = (text.chars().count() as u16).min(stage.width);
+    let x = stage.x + (stage.width - width) / 2;
+    buf.set_stringn(
+        x,
+        y,
+        text,
+        width as usize,
+        ratatui::style::Style::new().fg(color),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_kind_belongs_to_exactly_its_hall() {
+        for hall in [Hall::Screensavers, Hall::Games] {
+            for &kind in hall.kinds() {
+                assert_eq!(kind.hall(), hall);
+                assert_eq!(Activity::new(kind).kind(), kind);
+            }
+        }
+        let total = Hall::Screensavers.kinds().len() + Hall::Games.kinds().len();
+        assert_eq!(total, 6, "a kind is missing from its hall");
+    }
+}
