@@ -18,8 +18,9 @@ Best in a terminal with truecolor (it falls back to 256 colors when
   voyage (planets, galaxies, a black hole…), dvd.
   Calm things MIMO also starts on its own when you leave it alone (at night
   it prefers the sky).
-- **Settings** (`4`): sound on or off, volume, and which sounds play
-  (MIMO's voice, clicks, game sounds). Saved in `~/.config/mimo/settings`.
+- **Settings** (`4`): sound on or off, volume, which sounds play (MIMO's
+  voice, clicks, game sounds) and lo-fi music. Saved in
+  `~/.config/mimo/settings`.
 - **Games** (`3`): follow the eyes, shell game, staring contest, runner,
   breakout, catch, eye pong. Pick one, or let MIMO pick.
 
@@ -58,6 +59,11 @@ Everything MIMO hears and says is synthesized on the fly (no audio files,
 no network): little chirps for what it says, a purr when you pet it, a yawn
 and soft snores, clicks in the halls, and effects in each game. It plays on
 your default output device; without one, MIMO is simply quiet.
+
+Turn on **lo-fi music** in the settings for endless, made-up-as-it-goes
+background music: jazzy chords on an electric piano, a soft bass, swung
+drums, a few melody notes and the crackle of an old record. It moves to a
+new progression and key every few minutes, and MIMO nods along at home.
 
 ## How it's built
 

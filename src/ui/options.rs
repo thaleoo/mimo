@@ -52,9 +52,9 @@ impl OptionsLayout {
             .position(|r| row == r.y && column >= r.x && column < r.right())
     }
 
-    /// Where along the volume bar a column falls, 0..1, if it is on it.
-    pub fn volume_at(&self, column: u16) -> Option<f32> {
-        let row = self.rows.get(1)?;
+    /// Where along a slider's bar a column falls, 0..1, if it is on it.
+    pub fn slider_at(&self, index: usize, column: u16) -> Option<f32> {
+        let row = self.rows.get(index)?;
         let start = row.x + VALUE_AT;
         let width = MAX_VOLUME as u16;
         (column + 1 >= start && column <= start + width)
@@ -107,12 +107,9 @@ pub fn draw(
         );
 
         let value = match row {
-            Row::Volume => {
-                let level = settings.volume as usize;
-                let bar =
-                    "▮".repeat(level) + &"▯".repeat((MAX_VOLUME as usize).saturating_sub(level));
-                format!("{bar} {level}")
-            }
+            Row::Volume => slider(settings.volume),
+            Row::MusicVolume => slider(settings.music_volume),
+            Row::Music => switch(settings.music),
             Row::Sound => switch(settings.sound),
             Row::Voice => switch(settings.voice),
             Row::Clicks => switch(settings.clicks),
@@ -140,6 +137,12 @@ pub fn draw(
             Style::new().fg(DIM.color()),
         );
     }
+}
+
+fn slider(level: u8) -> String {
+    let level = level as usize;
+    let bar = "▮".repeat(level) + &"▯".repeat((MAX_VOLUME as usize).saturating_sub(level));
+    format!("{bar} {level}")
 }
 
 fn switch(on: bool) -> String {

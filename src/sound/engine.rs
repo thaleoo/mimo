@@ -3,6 +3,7 @@
 
 use std::sync::mpsc::Receiver;
 
+use super::lofi::Lofi;
 use super::sfx::{Category, Sfx};
 use super::synth::Voice;
 
@@ -17,6 +18,8 @@ pub struct Mix {
     pub voice: bool,
     pub clicks: bool,
     pub effects: bool,
+    /// How loud the lo-fi music plays; 0 is off.
+    pub music: f32,
 }
 
 impl Mix {
@@ -25,6 +28,7 @@ impl Mix {
         voice: false,
         clicks: false,
         effects: false,
+        music: 0.0,
     };
 
     fn allows(&self, category: Category) -> bool {
@@ -42,22 +46,29 @@ pub enum Command {
 }
 
 pub struct Engine {
+    rate: f32,
     dt: f32,
     rx: Receiver<Command>,
     mix: Mix,
     /// The volume actually applied, gliding towards `mix.volume`.
     volume: f32,
     voices: Vec<Voice>,
+    music: Option<Lofi>,
+    /// The music level actually applied: it fades in and out.
+    music_gain: f32,
 }
 
 impl Engine {
     pub fn new(rate: f32, rx: Receiver<Command>, mix: Mix) -> Engine {
         Engine {
+            rate,
             dt: 1.0 / rate.max(1.0),
             rx,
             mix,
             volume: mix.volume,
             voices: Vec::with_capacity(MAX_VOICES),
+            music: None,
+            music_gain: 0.0,
         }
     }
 
@@ -93,8 +104,22 @@ impl Engine {
             sum += voice.sample(self.dt);
         }
         self.voices.retain(|v| !v.finished());
+
+        // The music fades in when switched on, and out before it stops.
+        if self.mix.music > 0.0 && self.music.is_none() {
+            self.music = Some(Lofi::new(self.rate));
+        }
+        // About 0.4 s to fade, whatever the sample rate.
+        self.music_gain += (self.mix.music - self.music_gain) * (self.dt / 0.4).min(1.0);
+        let mut music = 0.0;
+        if let Some(lofi) = &mut self.music {
+            music = lofi.next_sample() * self.music_gain;
+            if self.mix.music <= 0.0 && self.music_gain < 0.001 {
+                self.music = None;
+            }
+        }
         // A soft limiter, so many sounds at once never clip.
-        (sum * self.volume).tanh()
+        (sum * self.volume + music).tanh()
     }
 }
 
@@ -119,7 +144,21 @@ mod tests {
         voice: true,
         clicks: true,
         effects: true,
+        music: 0.0,
     };
+
+    #[test]
+    fn music_fades_in_and_stops_after_fading_out() {
+        let (tx, rx) = channel();
+        let mut e = Engine::new(16_000.0, rx, Mix { music: 0.5, ..ON });
+        let early = loudness(&mut e, 0.05);
+        let later = loudness(&mut e, 4.0);
+        assert!(later > early, "fades in");
+        assert!(later > 0.02);
+        tx.send(Command::Mix(ON)).unwrap();
+        loudness(&mut e, 4.0);
+        assert!(e.music.is_none(), "stopped once silent");
+    }
 
     #[test]
     fn a_cued_sound_plays_and_then_stops() {

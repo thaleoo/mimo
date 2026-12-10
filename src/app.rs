@@ -48,6 +48,8 @@ pub struct App {
     pub settings: Settings,
     /// Whether changed settings are written to disk (not in tests).
     persist: bool,
+    /// The last music beat MIMO nodded to.
+    beat: u32,
 }
 
 impl Default for App {
@@ -62,6 +64,7 @@ impl Default for App {
             running: true,
             settings: Settings::default(),
             persist: false,
+            beat: 0,
         }
     }
 }
@@ -131,12 +134,13 @@ impl App {
         if self.persist {
             self.settings.save();
         }
-        // A taste of what was just changed.
-        sound::cue(match row {
-            Row::Clicks => Sfx::Choose,
-            Row::Effects => Sfx::Point,
-            _ => Sfx::Hi,
-        });
+        // A taste of what was just changed (the music speaks for itself).
+        match row {
+            Row::Music | Row::MusicVolume => {}
+            Row::Clicks => sound::cue(Sfx::Choose),
+            Row::Effects => sound::cue(Sfx::Point),
+            _ => sound::cue(Sfx::Hi),
+        }
         let feeling = if self.settings.sound {
             Expression::Happy
         } else {
@@ -352,9 +356,9 @@ impl App {
                     return;
                 }
                 let row = options.row();
-                let changed = match (row, layout.volume_at(mouse.column)) {
-                    (Row::Volume, Some(fraction)) => {
-                        Options::set_volume(&mut self.settings, fraction)
+                let changed = match layout.slider_at(i, mouse.column) {
+                    Some(fraction) if row.is_slider() => {
+                        Options::set_slider(row, &mut self.settings, fraction)
                     }
                     _ => options.adjust(&mut self.settings, 0),
                 };
@@ -396,6 +400,17 @@ impl App {
             let Wish::Screensaver = wish;
             let night = !(6..23).contains(&self.now.hour());
             self.play(Kind::pick_screensaver(night), true);
+        }
+
+        // With music on, MIMO nods along at home.
+        let beat = sound::beat();
+        if beat != self.beat {
+            self.beat = beat;
+            let listening = self.settings.sound && self.settings.music;
+            if listening && matches!(self.view, View::Home) && !self.personality.is_asleep() {
+                self.mimo
+                    .squash(if beat.is_multiple_of(2) { 0.14 } else { 0.07 });
+            }
         }
 
         let size = self.stage_px();
@@ -441,6 +456,12 @@ impl App {
     /// The text on the right of the header.
     pub fn status(&self) -> String {
         let mood = self.personality.mood(&self.mimo);
+        let music = self.settings.sound && self.settings.music && sound::available();
+        let mood = if music {
+            format!("♪ {mood}")
+        } else {
+            mood.to_string()
+        };
         match &self.view {
             View::Home => mood.to_string(),
             View::Menu(menu) => format!("{mood} · {}", menu.hall.label()),

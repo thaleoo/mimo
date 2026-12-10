@@ -14,6 +14,9 @@ pub struct Settings {
     pub voice: bool,
     pub clicks: bool,
     pub effects: bool,
+    pub music: bool,
+    /// 0..=10.
+    pub music_volume: u8,
 }
 
 impl Default for Settings {
@@ -24,6 +27,8 @@ impl Default for Settings {
             voice: true,
             clicks: true,
             effects: true,
+            music: false,
+            music_volume: 5,
         }
     }
 }
@@ -38,11 +43,17 @@ impl Settings {
         }
         // Volume feels more even on a curve than on a straight line.
         let level = self.volume as f32 / MAX_VOLUME as f32;
+        let music_level = self.music_volume as f32 / MAX_VOLUME as f32;
         Mix {
             volume: level * level * 0.9,
             voice: self.voice,
             clicks: self.clicks,
             effects: self.effects,
+            music: if self.music {
+                (level * music_level).powi(2) * 1.6
+            } else {
+                0.0
+            },
         }
     }
 
@@ -90,6 +101,12 @@ impl Settings {
                 ("voice", Some(on)) => settings.voice = on,
                 ("clicks", Some(on)) => settings.clicks = on,
                 ("effects", Some(on)) => settings.effects = on,
+                ("music", Some(on)) => settings.music = on,
+                ("music_volume", _) => {
+                    if let Ok(volume) = value.parse::<u8>() {
+                        settings.music_volume = volume.min(MAX_VOLUME);
+                    }
+                }
                 ("volume", _) => {
                     if let Ok(volume) = value.parse::<u8>() {
                         settings.volume = volume.min(MAX_VOLUME);
@@ -104,12 +121,14 @@ impl Settings {
     fn to_text(self) -> String {
         let flag = |on: bool| if on { "on" } else { "off" };
         format!(
-            "# mimo settings\nsound = {}\nvolume = {}\nvoice = {}\nclicks = {}\neffects = {}\n",
+            "# mimo settings\nsound = {}\nvolume = {}\nvoice = {}\nclicks = {}\neffects = {}\nmusic = {}\nmusic_volume = {}\n",
             flag(self.sound),
             self.volume,
             flag(self.voice),
             flag(self.clicks),
             flag(self.effects),
+            flag(self.music),
+            self.music_volume,
         )
     }
 }
@@ -126,6 +145,8 @@ mod tests {
             voice: false,
             clicks: true,
             effects: false,
+            music: true,
+            music_volume: 8,
         };
         assert_eq!(Settings::parse(&settings.to_text()), settings);
     }

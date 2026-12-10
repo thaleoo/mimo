@@ -11,15 +11,19 @@ pub enum Row {
     Voice,
     Clicks,
     Effects,
+    Music,
+    MusicVolume,
 }
 
 impl Row {
-    pub const ALL: [Row; 5] = [
+    pub const ALL: [Row; 7] = [
         Row::Sound,
         Row::Volume,
         Row::Voice,
         Row::Clicks,
         Row::Effects,
+        Row::Music,
+        Row::MusicVolume,
     ];
 
     pub fn label(self) -> &'static str {
@@ -29,12 +33,19 @@ impl Row {
             Row::Voice => "mimo's voice",
             Row::Clicks => "clicks",
             Row::Effects => "game sounds",
+            Row::Music => "lo-fi music",
+            Row::MusicVolume => "music volume",
         }
     }
 
     /// Rows that only matter while sound is on.
     pub fn needs_sound(self) -> bool {
         self != Row::Sound
+    }
+
+    /// Whether the row is a slider rather than a switch.
+    pub fn is_slider(self) -> bool {
+        matches!(self, Row::Volume | Row::MusicVolume)
     }
 }
 
@@ -82,23 +93,33 @@ impl Options {
             Row::Voice => flip(&mut settings.voice),
             Row::Clicks => flip(&mut settings.clicks),
             Row::Effects => flip(&mut settings.effects),
-            Row::Volume => {
-                settings.volume = match step {
-                    0 => (settings.volume + 1) % (MAX_VOLUME + 1),
-                    s => (settings.volume as i8 + s).clamp(0, MAX_VOLUME as i8) as u8,
-                };
-            }
+            Row::Music => flip(&mut settings.music),
+            Row::Volume => slide(&mut settings.volume, step),
+            Row::MusicVolume => slide(&mut settings.music_volume, step),
         }
         *settings != before
     }
 
-    /// Sets the volume from where on its bar you clicked (0..1).
-    pub fn set_volume(settings: &mut Settings, fraction: f32) -> bool {
-        let volume = (fraction.clamp(0.0, 1.0) * MAX_VOLUME as f32).round() as u8;
-        let changed = settings.volume != volume;
-        settings.volume = volume;
+    /// Sets a slider from where on its bar you clicked (0..1).
+    pub fn set_slider(row: Row, settings: &mut Settings, fraction: f32) -> bool {
+        let value = (fraction.clamp(0.0, 1.0) * MAX_VOLUME as f32).round() as u8;
+        let slot = match row {
+            Row::Volume => &mut settings.volume,
+            Row::MusicVolume => &mut settings.music_volume,
+            _ => return false,
+        };
+        let changed = *slot != value;
+        *slot = value;
         changed
     }
+}
+
+/// Moves a 0..=10 slider by `step`; 0 steps up and wraps around.
+fn slide(value: &mut u8, step: i8) {
+    *value = match step {
+        0 => (*value + 1) % (MAX_VOLUME + 1),
+        s => (*value as i8 + s).clamp(0, MAX_VOLUME as i8) as u8,
+    };
 }
 
 #[cfg(test)]
@@ -127,15 +148,18 @@ mod tests {
 
         options.on_key(KeyCode::Up, &mut settings);
         options.on_key(KeyCode::Up, &mut settings);
-        assert_eq!(options.row(), Row::Effects, "wraps around");
+        assert_eq!(options.row(), Row::MusicVolume, "wraps around");
     }
 
     #[test]
     fn clicking_the_bar_sets_the_volume() {
         let mut settings = Settings::default();
-        assert!(Options::set_volume(&mut settings, 0.0));
+        assert!(Options::set_slider(Row::Volume, &mut settings, 0.0));
         assert_eq!(settings.volume, 0);
-        Options::set_volume(&mut settings, 1.4);
+        Options::set_slider(Row::Volume, &mut settings, 1.4);
         assert_eq!(settings.volume, MAX_VOLUME);
+        Options::set_slider(Row::MusicVolume, &mut settings, 0.3);
+        assert_eq!(settings.music_volume, 3);
+        assert!(!Options::set_slider(Row::Music, &mut settings, 0.3));
     }
 }

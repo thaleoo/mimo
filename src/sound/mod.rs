@@ -4,6 +4,7 @@
 //! nothing when there is no sound device (or in tests).
 
 mod engine;
+mod lofi;
 mod sfx;
 mod synth;
 
@@ -84,6 +85,11 @@ pub fn configure(mix: Mix) {
     if let Some(tx) = SENDER.get() {
         let _ = tx.send(Command::Mix(mix));
     }
+}
+
+/// Beats played by the music so far (MIMO nods along).
+pub fn beat() -> u32 {
+    lofi::BEAT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Whether a sound device was found.
