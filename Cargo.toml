@@ -12,6 +12,8 @@ ratatui = "0.30"
 fastrand = "2"
 # Local time for the clock and for MIMO's day/night rhythm.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+cpal = "0.18.2"
+libc = "0.2.191"
 
 [profile.release]
 opt-level = 3

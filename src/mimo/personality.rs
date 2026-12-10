@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 
 use super::{Expression, LEFT, Mimo, RIGHT};
 use crate::anim::{chance, random, sign};
+use crate::sound::{self, Sfx};
 
 /// How MIMO feels about being left alone, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,8 +188,12 @@ impl Personality {
         self.night = night;
     }
 
+    /// Says something: the words float by MIMO and it makes the sound.
     fn say(&mut self, words: &'static str, seconds: f32) {
         self.words = Some((words, seconds));
+        if let Some(sfx) = Sfx::for_words(words) {
+            sound::cue(sfx);
+        }
     }
 
     fn reacting(&self) -> bool {
@@ -210,7 +215,15 @@ impl Personality {
         self.in_state += dt;
 
         if self.in_state >= self.state_limit {
-            self.enter(self.state.next());
+            let next = self.state.next();
+            if next == State::Drowsy {
+                sound::cue(Sfx::Yawn);
+            }
+            self.enter(next);
+        }
+        // A soft snore now and then while it sleeps.
+        if self.state == State::Asleep && (self.in_state % 5.5) < dt && self.in_state > 2.0 {
+            sound::cue(Sfx::Snore);
         }
 
         self.update_reaction(dt, mimo);
@@ -276,6 +289,7 @@ impl Personality {
             self.pets.pop_front();
         }
         mimo.squash(0.5);
+        sound::cue(Sfx::Purr);
 
         match self.pets.len() {
             n if n >= 7 => {

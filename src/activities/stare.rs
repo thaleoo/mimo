@@ -10,6 +10,7 @@ use super::{World, centered_text};
 use crate::anim::{chance, random};
 use crate::events::Pointer;
 use crate::mimo::{Expression, Mimo};
+use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
 use crate::ui::eyes::{self, Face};
 use crate::ui::palette::{DIM, EYE, TEXT};
@@ -65,6 +66,7 @@ impl Stare {
                 self.phase = Phase::Done {
                     mimo_blinked: false,
                 };
+                sound::cue(Sfx::Lose);
                 world.mimo.hold_blinks(false);
                 world.mimo.blink();
                 world.mimo.squash(0.6);
@@ -98,7 +100,12 @@ impl Stare {
             Phase::Ready | Phase::Done { .. } => world.mimo.hold_blinks(false),
             Phase::Countdown(left) => {
                 world.mimo.look(0.0, 0.1);
+                // A beep for each second of the countdown, then go.
+                if left.ceil() != (left - dt).ceil() && left - dt > 0.0 {
+                    sound::cue(Sfx::Beep);
+                }
                 if left - dt <= 0.0 {
+                    sound::cue(Sfx::Go);
                     self.phase = Phase::Staring;
                     world.mimo.hold_blinks(true);
                     // Eyes wide open for the whole contest.
@@ -123,6 +130,7 @@ impl Stare {
 
                 if self.elapsed >= self.mimo_lasts {
                     self.phase = Phase::Done { mimo_blinked: true };
+                    sound::cue(Sfx::Win);
                     self.best = self.best.max(self.elapsed);
                     world.mimo.hold_blinks(false);
                     world.mimo.slow_blink();

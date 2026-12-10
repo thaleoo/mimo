@@ -10,8 +10,12 @@ use crate::home::Home;
 use crate::menu::Menu;
 use crate::mimo::personality::{Personality, Wish};
 use crate::mimo::{Expression, Mimo};
+use crate::options::{Options, Row};
+use crate::settings::Settings;
+use crate::sound::{self, Sfx};
 use crate::ui;
 use crate::ui::menu::MenuLayout;
+use crate::ui::options::OptionsLayout;
 
 /// An activity in progress, and whether MIMO started it on its own.
 pub struct Running {
@@ -28,6 +32,8 @@ pub enum View {
     /// Browsing a hall of screensavers or games.
     Menu(Menu),
     Playing(Running),
+    /// Sound and other preferences.
+    Options(Options),
 }
 
 pub struct App {
@@ -39,6 +45,9 @@ pub struct App {
     stage: Rect,
     now: DateTime<Local>,
     running: bool,
+    pub settings: Settings,
+    /// Whether changed settings are written to disk (not in tests).
+    persist: bool,
 }
 
 impl Default for App {
@@ -51,11 +60,22 @@ impl Default for App {
             stage: Rect::default(),
             now: Local::now(),
             running: true,
+            settings: Settings::default(),
+            persist: false,
         }
     }
 }
 
 impl App {
+    /// The app as you run it: with your saved settings, saving changes.
+    pub fn with_settings(settings: Settings) -> App {
+        App {
+            settings,
+            persist: true,
+            ..App::default()
+        }
+    }
+
     pub fn is_running(&self) -> bool {
         self.running
     }
@@ -100,6 +120,31 @@ impl App {
         self.view = View::Menu(Menu::new(hall));
     }
 
+    pub fn open_options(&mut self) {
+        self.leave();
+        self.view = View::Options(Options::default());
+    }
+
+    /// Applies changed settings: to the sound right away, and to the file.
+    fn settings_changed(&mut self, row: Row) {
+        sound::configure(self.settings.mix());
+        if self.persist {
+            self.settings.save();
+        }
+        // A taste of what was just changed.
+        sound::cue(match row {
+            Row::Clicks => Sfx::Choose,
+            Row::Effects => Sfx::Point,
+            _ => Sfx::Hi,
+        });
+        let feeling = if self.settings.sound {
+            Expression::Happy
+        } else {
+            Expression::Sleepy
+        };
+        self.personality.feel(feeling, 0.8);
+    }
+
     pub fn play(&mut self, kind: Kind, autonomous: bool) {
         self.leave();
         // Bouncing gets old after a while; fish and fireflies are fine to
@@ -128,6 +173,9 @@ impl App {
 
     /// Esc: one step back towards home.
     fn back(&mut self) {
+        if !matches!(self.view, View::Home) {
+            sound::cue(Sfx::Back);
+        }
         match &self.view {
             View::Playing(r) if !r.autonomous => {
                 // Back in the hall, with the card you just left selected.
@@ -174,6 +222,7 @@ impl App {
             KeyCode::Char('1') => self.go_home(),
             KeyCode::Char('2') => self.open(Hall::Screensavers),
             KeyCode::Char('3') => self.open(Hall::Games),
+            KeyCode::Char('4') => self.open_options(),
             KeyCode::Esc => self.back(),
             // A key that only woke MIMO up does nothing else.
             _ if interrupted => {}
@@ -186,8 +235,23 @@ impl App {
         match &mut self.view {
             View::Home => self.home_key(code),
             View::Menu(menu) => {
-                if let Some(kind) = menu.on_key(code, &mut self.personality) {
+                let before = menu.selected;
+                let chosen = menu.on_key(code, &mut self.personality);
+                if menu.selected != before {
+                    sound::cue(Sfx::Tick);
+                }
+                if let Some(kind) = chosen {
+                    sound::cue(Sfx::Choose);
                     self.play(kind, false);
+                }
+            }
+            View::Options(options) => {
+                let before = options.selected;
+                let row = options.row();
+                if options.on_key(code, &mut self.settings) {
+                    self.settings_changed(row);
+                } else if options.selected != before {
+                    sound::cue(Sfx::Tick);
                 }
             }
             View::Playing(running) => {
@@ -259,13 +323,43 @@ impl App {
                 let layout = MenuLayout::new(stage, menu.cards().len());
                 let card = layout.card_at(mouse.column, mouse.row);
                 match (mouse.kind, card) {
-                    (Pointer::Move, Some(card)) if !menu.is_choosing() => menu.selected = card,
+                    (Pointer::Move, Some(card)) if !menu.is_choosing() => {
+                        if menu.selected != card {
+                            sound::cue(Sfx::Tick);
+                        }
+                        menu.selected = card;
+                    }
                     (Pointer::Press, Some(card)) => {
                         if let Some(kind) = menu.choose(card, &mut self.personality) {
+                            sound::cue(Sfx::Choose);
                             self.play(kind, false);
                         }
                     }
                     _ => {}
+                }
+            }
+            View::Options(options) => {
+                self.personality.on_input(&mut self.mimo);
+                let layout = OptionsLayout::new(stage);
+                let Some(i) = layout.row_at(mouse.column, mouse.row) else {
+                    return;
+                };
+                if options.selected != i {
+                    sound::cue(Sfx::Tick);
+                }
+                options.selected = i;
+                if mouse.kind != Pointer::Press {
+                    return;
+                }
+                let row = options.row();
+                let changed = match (row, layout.volume_at(mouse.column)) {
+                    (Row::Volume, Some(fraction)) => {
+                        Options::set_volume(&mut self.settings, fraction)
+                    }
+                    _ => options.adjust(&mut self.settings, 0),
+                };
+                if changed {
+                    self.settings_changed(row);
                 }
             }
             View::Playing(running) => {
@@ -293,6 +387,7 @@ impl App {
         let free = match &self.view {
             View::Home => true,
             View::Menu(menu) => !menu.is_choosing(),
+            View::Options(_) => true,
             View::Playing(_) => false,
         };
         if let Some(wish) = self.personality.take_wish()
@@ -315,6 +410,10 @@ impl App {
                 if let Some(kind) = picked {
                     self.play(kind, false);
                 }
+            }
+            View::Options(options) => {
+                let (x, y) = OptionsLayout::new(self.stage).gaze_to(options.selected);
+                self.mimo.look(x, y);
             }
             View::Playing(running) => {
                 let world = World {
@@ -346,6 +445,7 @@ impl App {
             View::Home => mood.to_string(),
             View::Menu(menu) => format!("{mood} · {}", menu.hall.label()),
             View::Playing(running) => format!("{mood} · {}", running.activity.status()),
+            View::Options(_) => format!("{mood} · settings"),
         }
     }
 
@@ -356,6 +456,7 @@ impl App {
                 ("space", "pet"),
                 ("2", "screensavers"),
                 ("3", "games"),
+                ("4", "settings"),
                 ("e", "faces"),
                 ("q", "quit"),
                 ("←→↑↓", "look"),
@@ -364,6 +465,12 @@ impl App {
                 ("←→", "choose"),
                 ("enter", "go"),
                 ("m", "mimo picks"),
+                ("esc", "back"),
+                ("q", "quit"),
+            ],
+            View::Options(_) => vec![
+                ("↑↓", "choose"),
+                ("←→", "change"),
                 ("esc", "back"),
                 ("q", "quit"),
             ],

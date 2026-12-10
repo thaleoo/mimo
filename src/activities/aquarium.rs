@@ -7,6 +7,7 @@ use super::{World, rescale};
 use crate::anim::{chance, random, sign};
 use crate::events::Pointer;
 use crate::mimo::{Expression, Mimo};
+use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
 use crate::ui::eyes::{self, Face};
 use crate::ui::palette::{EYE, NIGHT, Rgb};
@@ -114,6 +115,7 @@ impl Aquarium {
     /// Drops a snack at `x`, from the surface.
     fn feed(&mut self, x: f32) {
         let x = x.clamp(1.0, (self.size.0 - 1.0).max(1.0));
+        sound::cue(Sfx::Plop);
         for _ in 0..3 {
             self.snacks.push(Snack {
                 pos: (x + random(-2.0, 2.0), random(0.0, 2.0)),

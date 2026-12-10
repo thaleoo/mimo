@@ -9,6 +9,7 @@ use super::slide::Slide;
 use super::{World, centered_text};
 use crate::events::Pointer;
 use crate::mimo::{Expression, LEFT, Mimo, RIGHT};
+use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
 use crate::ui::eyes::{self, Face};
 use crate::ui::palette::{DIM, EYE, GLINT, NIGHT, Rgb, TEXT};
@@ -236,6 +237,11 @@ impl Breakout {
         if self.ball.1 > h + BALL_RADIUS {
             self.lives -= 1;
             world.mimo.squash(-0.6);
+            sound::cue(if self.lives == 0 {
+                Sfx::Lose
+            } else {
+                Sfx::Miss
+            });
             if self.lives == 0 {
                 self.phase = Phase::Over;
                 self.best = self.best.max(self.score);
@@ -246,6 +252,7 @@ impl Breakout {
             }
         } else if self.bricks.is_empty() {
             self.level += 1;
+            sound::cue(Sfx::Win);
             world.personality.feel(Expression::Excited, 1.6);
             self.build_bricks();
             self.rest_ball();
@@ -286,6 +293,7 @@ impl Breakout {
                 self.velocity.1 = -self.velocity.1;
             }
             self.score += 10 * (ROW_COLORS.len() - brick.row) as u32;
+            sound::cue(Sfx::Brick((ROW_COLORS.len() - 1 - brick.row) as u8));
         }
 
         // The face: only while coming down onto it.
@@ -305,6 +313,7 @@ impl Breakout {
             self.ball.1 = top - BALL_RADIUS;
             mimo.wink(if offset < 0.0 { LEFT } else { RIGHT });
             mimo.squash(0.35);
+            sound::cue(Sfx::Bounce);
         }
     }
 

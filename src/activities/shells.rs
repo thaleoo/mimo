@@ -10,6 +10,7 @@ use super::{World, centered_text};
 use crate::anim::{chance, random};
 use crate::events::Pointer;
 use crate::mimo::{Expression, Mimo};
+use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
 use crate::ui::eyes::{self, Face};
 use crate::ui::palette::{DIM, EYE, GLINT, NIGHT, Rgb, TEXT};
@@ -106,6 +107,7 @@ impl Shells {
     }
 
     fn next_swap(&self, swaps_left: u32) -> Phase {
+        sound::cue(Sfx::Swish);
         let a = fastrand::usize(..CUPS);
         let b = (a + fastrand::usize(1..CUPS)) % CUPS;
         Phase::Shuffle {
@@ -162,6 +164,7 @@ impl Shells {
             picked: slot,
         };
         let won = slot == self.ball;
+        sound::cue(if won { Sfx::Point } else { Sfx::Miss });
         let lied = self.hint.is_some_and(|(_, lie)| lie);
         if won {
             self.streak += 1;

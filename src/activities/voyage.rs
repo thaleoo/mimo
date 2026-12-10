@@ -6,6 +6,7 @@
 use super::World;
 use crate::anim::random;
 use crate::mimo::{Expression, Mimo};
+use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
 use crate::ui::eyes::{self, Face};
 use crate::ui::noise::{fbm, noise};
@@ -259,6 +260,7 @@ impl Voyage {
                 if t + dt >= stay {
                     world.mimo.squash(0.6);
                     world.personality.feel(Expression::Excited, 1.2);
+                    sound::cue(Sfx::Swish);
                     Phase::Warp(0.0)
                 } else {
                     Phase::Visit { t: t + dt, stay }

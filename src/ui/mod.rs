@@ -4,6 +4,7 @@ pub mod canvas;
 pub mod eyes;
 pub mod menu;
 pub mod noise;
+pub mod options;
 pub mod palette;
 
 use ratatui::Frame;
@@ -56,6 +57,14 @@ pub fn draw(frame: &mut Frame, app: &App) {
 
     match &app.view {
         View::Menu(menu) => menu::draw(buf, stage, menu, &app.mimo),
+        View::Options(options) => options::draw(
+            buf,
+            stage,
+            options,
+            &app.settings,
+            crate::sound::available(),
+            &app.mimo,
+        ),
         View::Home => {
             let mut canvas = PixelCanvas::new(stage.width, stage.height);
             let face = app.home.face((canvas.width(), canvas.height()));

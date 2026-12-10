@@ -3,6 +3,7 @@
 use super::{World, rescale};
 use crate::anim::{chance, random, sign};
 use crate::mimo::{Expression, Mimo};
+use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
 use crate::ui::eyes::{self, Face};
 use crate::ui::palette::{EYE, Rgb};
@@ -85,6 +86,7 @@ impl Dvd {
         match self.step(dt) {
             Hit::Corner => {
                 self.corners += 1;
+                sound::cue(Sfx::Corner);
                 self.color = (self.color + 1) % COLORS.len();
                 world.mimo.squash(0.9);
                 world.personality.feel(Expression::Excited, 1.8);

@@ -11,6 +11,7 @@ use super::{World, centered_text};
 use crate::anim::{chance, random};
 use crate::events::Pointer;
 use crate::mimo::{Expression, LEFT, Mimo, RIGHT};
+use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
 use crate::ui::eyes::{self, Face};
 use crate::ui::palette::{DIM, EYE, NIGHT, Rgb, TEXT};
@@ -145,6 +146,7 @@ impl Catch {
         let side = if x < self.face_x.x { LEFT } else { RIGHT };
         match thing {
             Thing::Star => {
+                sound::cue(Sfx::Star);
                 self.score += 1;
                 world.mimo.squash(0.3);
                 if self.score.is_multiple_of(10) {
@@ -152,12 +154,18 @@ impl Catch {
                 }
             }
             Thing::Heart => {
+                sound::cue(Sfx::Heart);
                 self.score += 5;
                 world.mimo.squash(0.6);
                 world.personality.feel(Expression::Excited, 1.2);
             }
             Thing::Rock => {
                 self.lives = self.lives.saturating_sub(1);
+                sound::cue(if self.lives == 0 {
+                    Sfx::Lose
+                } else {
+                    Sfx::Rock
+                });
                 world.mimo.squash(-0.7);
                 world.mimo.squeeze(side, 0.6);
                 if self.lives == 0 {

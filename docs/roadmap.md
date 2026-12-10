@@ -137,6 +137,8 @@ Detalles a decidir:
 1. ~~Salones, hora, mouse y foco~~ (hecho)
 2. ~~Simón, concurso de miradas, acuario~~ (hecho)
 3. ~~Trile, reflejos, noche, lluvia, nieve, corredor~~ (hecho)
-4. Barra de comandos `:`
-5. Ritmo (meta, sigue y pausa, resumen del día, guardado local)
-7. Sueños e invitaciones a jugar
+4. ~~Sonido sintetizado y pestaña de ajustes~~ (hecho)
+5. Música lo-fi generada
+6. Barra de comandos `:`
+7. Ritmo (meta, sigue y pausa, resumen del día, guardado local)
+8. Sueños e invitaciones a jugar

@@ -10,6 +10,7 @@ use super::{World, rescale};
 use crate::anim::{approach, chance, random, sign};
 use crate::events::Pointer;
 use crate::mimo::{Expression, LEFT, Mimo, RIGHT};
+use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
 use crate::ui::eyes::{Eye, draw_eye};
 use crate::ui::palette::{DIM, EYE, FAINT, GLINT, TEXT};
@@ -227,6 +228,7 @@ impl Pong {
             && (self.ball.1 - self.player_y).abs() <= reach
         {
             self.bounce(Side::Player, player_face);
+            sound::cue(Sfx::Bounce);
             world.mimo.squash(0.3);
             // MIMO picks how well it will aim at the return.
             self.aim_error = random(-1.0, 1.0) * geo.half_h * 1.25;
@@ -236,6 +238,7 @@ impl Pong {
             && (self.ball.1 - self.mimo_y).abs() <= reach
         {
             self.bounce(Side::Mimo, mimo_face);
+            sound::cue(Sfx::Bounce);
             if chance(0.25) {
                 world.personality.feel(Expression::Mischievous, 0.7);
             }
@@ -311,6 +314,12 @@ impl Pong {
         if won {
             self.winner = Some(scorer);
         }
+        sound::cue(match (scorer, won) {
+            (Side::Player, true) => Sfx::Win,
+            (Side::Mimo, true) => Sfx::Lose,
+            (Side::Player, false) => Sfx::Point,
+            (Side::Mimo, false) => Sfx::Miss,
+        });
         let feeling = match (scorer, won) {
             (Side::Mimo, true) => (Expression::Excited, 3.0),
             (Side::Mimo, false) if chance(0.5) => (Expression::Mischievous, 1.2),

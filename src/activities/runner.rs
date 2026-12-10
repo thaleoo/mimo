@@ -12,6 +12,7 @@ use super::{World, centered_text};
 use crate::anim::{chance, random};
 use crate::events::Pointer;
 use crate::mimo::{Expression, Mimo};
+use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
 use crate::ui::eyes::{self, Face};
 use crate::ui::palette::{DIM, EYE, FAINT, NIGHT, Rgb, TEXT};
@@ -169,6 +170,7 @@ impl Runner {
             Phase::Ready => self.phase = Phase::Running,
             Phase::Over(t) if t > 0.6 => self.restart(),
             Phase::Running if self.lift <= 0.0 => {
+                sound::cue(Sfx::Jump);
                 self.duck = 0.0;
                 self.rise = 4.0 * JUMP_HEIGHT / AIRTIME;
             }
@@ -319,6 +321,7 @@ impl Runner {
         // A little cheer every hundred.
         if self.distance >= self.milestone {
             self.milestone += 100.0;
+            sound::cue(Sfx::Point);
             world.personality.feel(Expression::Happy, 0.8);
         }
 
@@ -329,6 +332,7 @@ impl Runner {
         });
         if hit {
             self.phase = Phase::Over(0.0);
+            sound::cue(Sfx::Crash);
             self.best = self.best.max(self.distance);
             mimo.squash(-0.8);
             world.personality.on_dizzy(mimo);

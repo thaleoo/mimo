@@ -18,6 +18,8 @@ Best in a terminal with truecolor (it falls back to 256 colors when
   voyage (planets, galaxies, a black hole…), dvd.
   Calm things MIMO also starts on its own when you leave it alone (at night
   it prefers the sky).
+- **Settings** (`4`): sound on or off, volume, and which sounds play
+  (MIMO's voice, clicks, game sounds). Saved in `~/.config/mimo/settings`.
 - **Games** (`3`): follow the eyes, shell game, staring contest, runner,
   breakout, catch, eye pong. Pick one, or let MIMO pick.
 
@@ -26,6 +28,7 @@ Best in a terminal with truecolor (it falls back to 256 colors when
 | where        | key          | what it does                              |
 | ------------ | ------------ | ----------------------------------------- |
 | anywhere     | `1` `2` `3`  | home, screensavers, games                 |
+|              | `4`          | settings                                  |
 |              | `esc`        | one step back                             |
 |              | `q`          | quit                                      |
 | home         | `space`      | pet MIMO                                  |
@@ -49,6 +52,13 @@ click drops a snack where you click.
 
 MIMO also notices when you come back to its terminal window after a while.
 
+## Sound
+
+Everything MIMO hears and says is synthesized on the fly (no audio files,
+no network): little chirps for what it says, a purr when you pet it, a yawn
+and soft snores, clicks in the halls, and effects in each game. It plays on
+your default output device; without one, MIMO is simply quiet.
+
 ## How it's built
 
 - `mimo/`: the creature. `Mimo` is the body (springs for eye shapes, gaze,
@@ -58,6 +68,8 @@ MIMO also notices when you come back to its terminal window after a while.
   screensaver or game, each in its hall.
 - `ui/`: a half-block pixel canvas (`▀▄█`, two square-ish pixels per cell),
   the eye rasterizer, the hall cards and the layout.
+- `sound/`: a tiny synthesizer (`synth.rs`), the sound catalog (`sfx.rs`)
+  and the mixer that runs on the audio thread (`engine.rs`).
 - `events.rs` + `main.rs`: a non-blocking ~30 fps loop with mouse and focus.
 
 ```sh

@@ -7,9 +7,13 @@ mod events;
 mod home;
 mod menu;
 mod mimo;
+mod options;
+mod settings;
+mod sound;
 mod ui;
 
 use std::io::{self, stdout};
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, Instant};
 
 use ratatui::DefaultTerminal;
@@ -19,6 +23,7 @@ use ratatui::crossterm::event::{
 use ratatui::crossterm::execute;
 
 use app::App;
+use settings::Settings;
 
 /// About 30 frames per second: smooth, and gentle on the CPU.
 const FRAME: Duration = Duration::from_millis(33);
@@ -26,6 +31,13 @@ const FRAME: Duration = Duration::from_millis(33);
 const MAX_STEP: f32 = 0.1;
 
 fn main() -> io::Result<()> {
+    // The sound library may print warnings to stderr, which would scribble
+    // over the screen. Hide stderr while MIMO runs; it comes back on exit
+    // and before any panic message.
+    silence_stderr();
+    let settings = Settings::load();
+    let audio = sound::start(settings.mix());
+
     // `try_init` installs a panic hook that restores the terminal; ours runs
     // first and also hands the mouse back.
     let mut terminal = match ratatui::try_init() {
@@ -38,13 +50,43 @@ fn main() -> io::Result<()> {
     let ratatui_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         release_input();
+        restore_stderr();
         ratatui_hook(info);
     }));
 
-    let result =
-        execute!(stdout(), EnableMouseCapture, EnableFocusChange).and_then(|()| run(&mut terminal));
+    let result = execute!(stdout(), EnableMouseCapture, EnableFocusChange)
+        .and_then(|()| run(&mut terminal, settings));
+    drop(audio);
     restore();
     result
+}
+
+/// The real stderr while it is hidden.
+static SAVED_STDERR: AtomicI32 = AtomicI32::new(-1);
+
+fn silence_stderr() {
+    // SAFETY: plain file descriptor calls on our own process's stderr.
+    unsafe {
+        let saved = libc::dup(libc::STDERR_FILENO);
+        let null = libc::open(c"/dev/null".as_ptr(), libc::O_WRONLY);
+        if saved < 0 || null < 0 {
+            return;
+        }
+        libc::dup2(null, libc::STDERR_FILENO);
+        libc::close(null);
+        SAVED_STDERR.store(saved, Ordering::SeqCst);
+    }
+}
+
+fn restore_stderr() {
+    let saved = SAVED_STDERR.swap(-1, Ordering::SeqCst);
+    if saved >= 0 {
+        // SAFETY: `saved` is a descriptor we duplicated and still own.
+        unsafe {
+            libc::dup2(saved, libc::STDERR_FILENO);
+            libc::close(saved);
+        }
+    }
 }
 
 /// Stops capturing the mouse and focus changes. Errors are ignored: this
@@ -56,10 +98,11 @@ fn release_input() {
 fn restore() {
     release_input();
     ratatui::restore();
+    restore_stderr();
 }
 
-fn run(terminal: &mut DefaultTerminal) -> io::Result<()> {
-    let mut app = App::default();
+fn run(terminal: &mut DefaultTerminal, settings: Settings) -> io::Result<()> {
+    let mut app = App::with_settings(settings);
     let mut last = Instant::now();
     while app.is_running() {
         let frame = terminal.draw(|frame| ui::draw(frame, &app))?;

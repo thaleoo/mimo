@@ -1,0 +1,92 @@
+//! MIMO's sounds. Everything is synthesized on the fly: no audio files, no
+//! network. The audio thread owns an [`Engine`]; the rest of the program
+//! talks to it through a channel with [`cue`] and [`configure`], which do
+//! nothing when there is no sound device (or in tests).
+
+mod engine;
+mod sfx;
+mod synth;
+
+use std::sync::OnceLock;
+use std::sync::mpsc::{Sender, channel};
+
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::{FromSample, SizedSample};
+
+pub use engine::Mix;
+use engine::{Command, Engine};
+pub use sfx::Sfx;
+
+static SENDER: OnceLock<Sender<Command>> = OnceLock::new();
+
+/// Keeps the audio stream alive; sound stops when it is dropped.
+pub struct Audio {
+    _stream: cpal::Stream,
+}
+
+/// Opens the default output device. `None` if there is no usable device.
+pub fn start(mix: Mix) -> Option<Audio> {
+    let host = cpal::default_host();
+    let device = host.default_output_device()?;
+    let supported = device.default_output_config().ok()?;
+    let format = supported.sample_format();
+    let config = supported.config();
+    let (tx, rx) = channel();
+    let engine = Engine::new(config.sample_rate as f32, rx, mix);
+    let channels = config.channels as usize;
+    let stream = match format {
+        cpal::SampleFormat::F32 => build::<f32>(&device, config, engine, channels),
+        cpal::SampleFormat::I16 => build::<i16>(&device, config, engine, channels),
+        cpal::SampleFormat::U16 => build::<u16>(&device, config, engine, channels),
+        cpal::SampleFormat::I32 => build::<i32>(&device, config, engine, channels),
+        _ => None,
+    }?;
+    stream.play().ok()?;
+    // Only the first stream gets to talk; there is only ever one.
+    let _ = SENDER.set(tx);
+    Some(Audio { _stream: stream })
+}
+
+fn build<T>(
+    device: &cpal::Device,
+    config: cpal::StreamConfig,
+    mut engine: Engine,
+    channels: usize,
+) -> Option<cpal::Stream>
+where
+    T: SizedSample + FromSample<f32>,
+{
+    device
+        .build_output_stream(
+            config,
+            move |out: &mut [T], _| {
+                for frame in out.chunks_mut(channels.max(1)) {
+                    let value = T::from_sample(engine.next_sample());
+                    frame.fill(value);
+                }
+            },
+            // Audio hiccups are not worth interrupting anyone for.
+            |_| {},
+            None,
+        )
+        .ok()
+}
+
+/// Plays a sound, if sound is on and its category is enabled.
+pub fn cue(sfx: Sfx) {
+    if let Some(tx) = SENDER.get() {
+        let _ = tx.send(Command::Play(sfx));
+    }
+}
+
+/// Changes the volume and what is allowed to play.
+pub fn configure(mix: Mix) {
+    if let Some(tx) = SENDER.get() {
+        let _ = tx.send(Command::Mix(mix));
+    }
+}
+
+/// Whether a sound device was found.
+pub fn available() -> bool {
+    SENDER.get().is_some()
+}

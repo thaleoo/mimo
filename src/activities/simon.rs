@@ -9,6 +9,7 @@ use ratatui::style::{Modifier, Style};
 use super::{World, centered_text};
 use crate::events::Pointer;
 use crate::mimo::{Expression, Mimo};
+use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
 use crate::ui::eyes::{self, Face};
 use crate::ui::palette::{DIM, EYE, FAINT, TEXT};
@@ -50,6 +51,10 @@ impl Dir {
             KeyCode::Right | KeyCode::Char('l') | KeyCode::Char('d') => Some(Dir::Right),
             _ => None,
         }
+    }
+
+    fn tone(self) -> Sfx {
+        Sfx::Tone(Dir::ALL.iter().position(|&d| d == self).unwrap_or(0) as u8)
     }
 
     pub(super) fn random() -> Dir {
@@ -152,12 +157,14 @@ impl Simon {
         self.flash = Some((dir, 0.3));
         world.mimo.look(dir.gaze().0 * 0.6, dir.gaze().1 * 0.6);
         if self.sequence[step] != dir {
+            sound::cue(Sfx::Lose);
             self.best = self.best.max(self.sequence.len() - 1);
             self.phase = Phase::Over;
             world.mimo.squash(-0.5);
             world.personality.feel(Expression::Confused, 1.8);
             return;
         }
+        sound::cue(dir.tone());
         if step + 1 == self.sequence.len() {
             self.best = self.best.max(self.sequence.len());
             self.phase = Phase::Cleared(0.9);
@@ -193,6 +200,9 @@ impl Simon {
             Phase::Intro(left) if left - dt <= 0.0 => Phase::Show { step: 0, t: 0.0 },
             Phase::Intro(left) => Phase::Intro(left - dt),
             Phase::Show { step, t } => {
+                if t == 0.0 {
+                    sound::cue(self.sequence[step].tone());
+                }
                 let t = t + dt;
                 if t < look {
                     let (x, y) = self.sequence[step].gaze();

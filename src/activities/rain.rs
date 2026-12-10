@@ -4,6 +4,7 @@
 use super::{World, rescale};
 use crate::anim::{chance, random};
 use crate::mimo::Mimo;
+use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
 use crate::ui::eyes::{self, Face};
 use crate::ui::palette::{EYE, NIGHT, Rgb};
@@ -100,6 +101,7 @@ impl Rain {
         if self.next_thunder <= 0.0 {
             self.next_thunder = random(20.0, 45.0);
             self.flash = FLASH_TIME;
+            sound::cue(Sfx::Thunder);
             world.personality.on_startle(world.mimo);
         }
 
