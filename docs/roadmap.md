@@ -44,7 +44,7 @@ La regla para clasificar:
 | Eye Pong              | hecho  | tus ojos son las paletas; el mouse mueve la tuya |
 | Trile                 | hecho  | tres vasos; su pista miente a veces, y su cara lo delata |
 | Reflejos              | hecho  | mira de golpe a un lado; a veces amaga y te hace caer |
-| Corredor              | idea   | los ojos saltan obstáculos propios (cables, bichitos) |
+| Corredor              | hecho  | salta cables, se agacha bajo bichitos; acelera hasta un tope |
 | Breakout              | idea   | un ojo es la paleta, el otro sigue la pelota nervioso |
 | Atrapar               | idea   | cosas que caen; su cara cambia según lo que atrapa |
 
@@ -135,8 +135,8 @@ Detalles a decidir:
 
 1. ~~Salones, hora, mouse y foco~~ (hecho)
 2. ~~Simón, concurso de miradas, acuario~~ (hecho)
-3. Barra de comandos `:`
-4. Ritmo (meta, sigue y pausa, resumen del día, guardado local)
-5. Más salvapantallas: noche, lluvia, nieve
-6. Más juegos: trile, reflejos, corredor
+3. ~~Trile, reflejos, noche, lluvia, nieve, corredor~~ (hecho)
+4. Barra de comandos `:`
+5. Ritmo (meta, sigue y pausa, resumen del día, guardado local)
+6. Más juegos: breakout, atrapar
 7. Sueños e invitaciones a jugar

@@ -18,7 +18,7 @@ Best in a terminal with truecolor (it falls back to 256 colors when
   Calm things MIMO also starts on its own when you leave it alone (at night
   it prefers the sky).
 - **Games** (`3`): follow the eyes, shell game, staring contest, reflexes,
-  eye pong. Pick one, or let MIMO pick.
+  runner, eye pong. Pick one, or let MIMO pick.
 
 ## Keys
 
