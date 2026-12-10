@@ -6,10 +6,13 @@
 pub mod ambient;
 pub mod aquarium;
 pub mod dvd;
+pub mod night;
 pub mod pong;
+pub mod rain;
 pub mod reflex;
 pub mod shells;
 pub mod simon;
+pub mod snow;
 pub mod stare;
 
 use ratatui::buffer::Buffer;
@@ -23,10 +26,13 @@ use crate::ui::canvas::PixelCanvas;
 use ambient::Ambient;
 use aquarium::Aquarium;
 use dvd::Dvd;
+use night::Night;
 use pong::Pong;
+use rain::Rain;
 use reflex::Reflex;
 use shells::Shells;
 use simon::Simon;
+use snow::Snow;
 use stare::Stare;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,7 +53,14 @@ impl Hall {
 
     pub fn kinds(self) -> &'static [Kind] {
         match self {
-            Hall::Screensavers => &[Kind::Fireflies, Kind::Aquarium, Kind::Dvd],
+            Hall::Screensavers => &[
+                Kind::Fireflies,
+                Kind::Aquarium,
+                Kind::Night,
+                Kind::Rain,
+                Kind::Snow,
+                Kind::Dvd,
+            ],
             Hall::Games => &[
                 Kind::Simon,
                 Kind::Shells,
@@ -63,6 +76,9 @@ impl Hall {
 pub enum Kind {
     Fireflies,
     Aquarium,
+    Night,
+    Rain,
+    Snow,
     Dvd,
     Simon,
     Shells,
@@ -72,9 +88,35 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// The screensaver MIMO puts on by itself. At night it prefers the sky.
+    pub fn pick_screensaver(night: bool) -> Kind {
+        let weights: [(Kind, f32); 6] = [
+            (Kind::Fireflies, if night { 3.0 } else { 2.0 }),
+            (Kind::Aquarium, 2.0),
+            (Kind::Night, if night { 4.0 } else { 0.5 }),
+            (Kind::Rain, 1.5),
+            (Kind::Snow, 1.0),
+            (Kind::Dvd, if night { 0.5 } else { 1.5 }),
+        ];
+        let total: f32 = weights.iter().map(|(_, w)| w).sum();
+        let mut r = fastrand::f32() * total;
+        for (kind, w) in weights {
+            if r < w {
+                return kind;
+            }
+            r -= w;
+        }
+        Kind::Fireflies
+    }
+
     pub fn hall(self) -> Hall {
         match self {
-            Kind::Fireflies | Kind::Aquarium | Kind::Dvd => Hall::Screensavers,
+            Kind::Fireflies
+            | Kind::Aquarium
+            | Kind::Night
+            | Kind::Rain
+            | Kind::Snow
+            | Kind::Dvd => Hall::Screensavers,
             Kind::Simon | Kind::Shells | Kind::Stare | Kind::Reflex | Kind::Pong => Hall::Games,
         }
     }
@@ -83,6 +125,9 @@ impl Kind {
         match self {
             Kind::Fireflies => "fireflies",
             Kind::Aquarium => "aquarium",
+            Kind::Night => "night sky",
+            Kind::Rain => "rain",
+            Kind::Snow => "snow",
             Kind::Dvd => "dvd",
             Kind::Simon => "follow the eyes",
             Kind::Shells => "shell game",
@@ -96,6 +141,9 @@ impl Kind {
         match self {
             Kind::Fireflies => "drift and glow",
             Kind::Aquarium => "fish, bubbles, snacks",
+            Kind::Night => "make a wish",
+            Kind::Rain => "listen, and mind the thunder",
+            Kind::Snow => "it piles up on its eyes",
             Kind::Dvd => "bounce into a corner",
             Kind::Simon => "repeat where it looks",
             Kind::Shells => "find the ball. trust it?",
@@ -117,6 +165,9 @@ pub struct World<'a> {
 pub enum Activity {
     Fireflies(Ambient),
     Aquarium(Aquarium),
+    Night(Night),
+    Rain(Rain),
+    Snow(Snow),
     Dvd(Dvd),
     Simon(Simon),
     Shells(Shells),
@@ -130,6 +181,9 @@ impl Activity {
         match kind {
             Kind::Fireflies => Activity::Fireflies(Ambient::default()),
             Kind::Aquarium => Activity::Aquarium(Aquarium::default()),
+            Kind::Night => Activity::Night(Night::default()),
+            Kind::Rain => Activity::Rain(Rain::default()),
+            Kind::Snow => Activity::Snow(Snow::default()),
             Kind::Dvd => Activity::Dvd(Dvd::default()),
             Kind::Simon => Activity::Simon(Simon::default()),
             Kind::Shells => Activity::Shells(Shells::default()),
@@ -143,6 +197,9 @@ impl Activity {
         match self {
             Activity::Fireflies(_) => Kind::Fireflies,
             Activity::Aquarium(_) => Kind::Aquarium,
+            Activity::Night(_) => Kind::Night,
+            Activity::Rain(_) => Kind::Rain,
+            Activity::Snow(_) => Kind::Snow,
             Activity::Dvd(_) => Kind::Dvd,
             Activity::Simon(_) => Kind::Simon,
             Activity::Shells(_) => Kind::Shells,
@@ -156,6 +213,9 @@ impl Activity {
         match self {
             Activity::Fireflies(a) => a.update(dt, world),
             Activity::Aquarium(a) => a.update(dt, world),
+            Activity::Night(a) => a.update(dt, world),
+            Activity::Rain(a) => a.update(dt, world),
+            Activity::Snow(a) => a.update(dt, world),
             Activity::Dvd(a) => a.update(dt, world),
             Activity::Simon(a) => a.update(dt, world),
             Activity::Shells(a) => a.update(dt, world),
@@ -168,7 +228,11 @@ impl Activity {
     /// Returns `true` if the activity used the key.
     pub fn on_key(&mut self, key: KeyCode, world: World) -> bool {
         match self {
-            Activity::Fireflies(_) | Activity::Dvd(_) => false,
+            Activity::Fireflies(_)
+            | Activity::Night(_)
+            | Activity::Rain(_)
+            | Activity::Snow(_)
+            | Activity::Dvd(_) => false,
             Activity::Aquarium(a) => a.on_key(key),
             Activity::Simon(a) => a.on_key(key, world),
             Activity::Shells(a) => a.on_key(key, world),
@@ -181,7 +245,11 @@ impl Activity {
     /// A pointer event at `at` (stage pixels). Returns `true` if used.
     pub fn on_mouse(&mut self, pointer: Pointer, at: (f32, f32), world: World) -> bool {
         match self {
-            Activity::Fireflies(_) | Activity::Dvd(_) => false,
+            Activity::Fireflies(_)
+            | Activity::Night(_)
+            | Activity::Rain(_)
+            | Activity::Snow(_)
+            | Activity::Dvd(_) => false,
             Activity::Aquarium(a) => a.on_mouse(pointer, at),
             Activity::Simon(a) => a.on_mouse(pointer, at, world),
             Activity::Shells(a) => a.on_mouse(pointer, at, world),
@@ -196,6 +264,9 @@ impl Activity {
         match self {
             Activity::Fireflies(a) => a.draw(canvas, mimo),
             Activity::Aquarium(a) => a.draw(canvas, mimo),
+            Activity::Night(a) => a.draw(canvas, mimo),
+            Activity::Rain(a) => a.draw(canvas, mimo),
+            Activity::Snow(a) => a.draw(canvas, mimo),
             Activity::Dvd(a) => a.draw(canvas, mimo),
             Activity::Simon(a) => a.draw(canvas, mimo),
             Activity::Shells(a) => a.draw(canvas, mimo),
@@ -213,7 +284,12 @@ impl Activity {
             Activity::Stare(a) => a.draw_text(buf, stage),
             Activity::Reflex(a) => a.draw_text(buf, stage),
             Activity::Pong(a) => a.draw_text(buf, stage),
-            Activity::Fireflies(_) | Activity::Aquarium(_) | Activity::Dvd(_) => {}
+            Activity::Fireflies(_)
+            | Activity::Aquarium(_)
+            | Activity::Night(_)
+            | Activity::Rain(_)
+            | Activity::Snow(_)
+            | Activity::Dvd(_) => {}
         }
     }
 
@@ -231,7 +307,11 @@ impl Activity {
 
     pub fn hints(&self) -> &'static [(&'static str, &'static str)] {
         match self {
-            Activity::Fireflies(_) | Activity::Dvd(_) => &[("←→", "next")],
+            Activity::Fireflies(_)
+            | Activity::Night(_)
+            | Activity::Rain(_)
+            | Activity::Snow(_)
+            | Activity::Dvd(_) => &[("←→", "next")],
             Activity::Aquarium(_) => &[("space", "feed"), ("←→", "next")],
             Activity::Simon(_) => &[("←→↑↓", "repeat"), ("enter", "again")],
             Activity::Shells(_) => &[("←→", "choose"), ("enter", "lift")],
@@ -276,6 +356,6 @@ mod tests {
             }
         }
         let total = Hall::Screensavers.kinds().len() + Hall::Games.kinds().len();
-        assert_eq!(total, 8, "a kind is missing from its hall");
+        assert_eq!(total, 11, "a kind is missing from its hall");
     }
 }

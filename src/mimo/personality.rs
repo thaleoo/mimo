@@ -57,9 +57,8 @@ impl State {
 /// Something MIMO would like to do on its own when it gets bored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wish {
-    WatchFireflies,
-    WatchFish,
-    Bounce,
+    /// Put on a screensaver and watch it (which one is up to the app).
+    Screensaver,
 }
 
 /// One beat of a reaction: hold an expression for a while.
@@ -296,6 +295,46 @@ impl Personality {
         }
     }
 
+    /// Something startling happened (thunder). A sleeping MIMO jolts awake
+    /// but stays drowsy, so it will doze off again.
+    pub fn on_startle(&mut self, mimo: &mut Mimo) {
+        if self.state == State::Asleep {
+            self.enter(State::Drowsy);
+        }
+        self.nodding = 0.0;
+        // Wide awake for a moment: no blink right on top of the jolt.
+        self.blink_in = random(2.0, 4.0);
+        mimo.set_asleep(false);
+        mimo.squash(-0.7);
+        self.react(&[
+            beat(Expression::Surprised, 0.8),
+            beat_blink(Expression::Confused, 0.6),
+        ]);
+        self.say("!", 0.8);
+    }
+
+    /// Shakes something off its eyes (snow): a quick shiver from side to side.
+    pub fn on_shiver(&mut self, mimo: &mut Mimo) {
+        self.glances.clear();
+        for i in 0..6 {
+            let side = if i % 2 == 0 { -0.45 } else { 0.45 };
+            self.glances.push_back(glance(side, 0.0, 0.06));
+        }
+        self.glances.push_back(glance(0.0, 0.0, 0.8));
+        self.glance_left = 0.0;
+        mimo.squash(0.9);
+        self.react(&[beat(Expression::Confused, 0.8)]);
+        self.say("brr", 1.0);
+    }
+
+    /// Makes a wish on a shooting star: eyes shut for a moment, then a smile.
+    pub fn on_wish(&mut self, mimo: &mut Mimo) {
+        mimo.squeeze(super::LEFT, 1.2);
+        mimo.squeeze(super::RIGHT, 1.2);
+        self.react(&[beat(Expression::Sleepy, 1.2), beat(Expression::Happy, 1.2)]);
+        self.say("*wish*", 1.6);
+    }
+
     /// Keeps MIMO attentive during a game, without any reaction: someone is
     /// clearly there even if no key is being pressed.
     pub fn engaged(&mut self) {
@@ -416,16 +455,8 @@ impl Personality {
             return;
         }
         self.wished = true;
-        let r = fastrand::f32();
-        self.wish = if r < 0.35 {
-            Some(Wish::WatchFireflies)
-        } else if r < 0.65 {
-            Some(Wish::WatchFish)
-        } else if r < 0.85 {
-            Some(Wish::Bounce)
-        } else {
-            None
-        };
+        // Most of the time it puts something on; sometimes it just naps.
+        self.wish = chance(0.85).then_some(Wish::Screensaver);
     }
 
     fn react(&mut self, beats: &[Beat]) {
@@ -689,6 +720,19 @@ mod tests {
         assert_eq!(mimo.expression(), Expression::Mischievous);
         run(&mut p, &mut mimo, 3.0);
         assert_eq!(p.words(), None);
+    }
+
+    #[test]
+    fn thunder_jolts_a_sleeping_mimo_into_drowsiness() {
+        let (mut p, mut mimo) = (Personality::default(), Mimo::default());
+        run(&mut p, &mut mimo, 120.0);
+        assert!(p.is_asleep());
+        p.on_startle(&mut mimo);
+        run(&mut p, &mut mimo, 0.3);
+        assert_eq!(p.state(), State::Drowsy);
+        assert!(mimo.closure(LEFT) < 0.5, "eyes open");
+        run(&mut p, &mut mimo, 60.0);
+        assert!(p.is_asleep(), "and dozes off again");
     }
 
     #[test]

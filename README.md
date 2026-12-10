@@ -14,8 +14,9 @@ Best in a terminal with truecolor (it falls back to 256 colors when
 ## Rooms
 
 - **Home** (`1`): MIMO itself. Pet it, make it look around, poke it.
-- **Screensavers** (`2`): fireflies, aquarium, dvd. Calm things MIMO also
-  starts on its own when you leave it alone.
+- **Screensavers** (`2`): fireflies, aquarium, night sky, rain, snow, dvd.
+  Calm things MIMO also starts on its own when you leave it alone (at night
+  it prefers the sky).
 - **Games** (`3`): follow the eyes, shell game, staring contest, reflexes,
   eye pong. Pick one, or let MIMO pick.
 

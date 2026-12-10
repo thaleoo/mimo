@@ -117,7 +117,8 @@ impl App {
             Kind::Dvd => Expression::Happy,
             Kind::Pong | Kind::Simon | Kind::Reflex => Expression::Excited,
             Kind::Stare | Kind::Shells => Expression::Mischievous,
-            Kind::Fireflies | Kind::Aquarium => Expression::Curious,
+            Kind::Fireflies | Kind::Aquarium | Kind::Night | Kind::Snow => Expression::Curious,
+            Kind::Rain => Expression::Sleepy,
         };
         self.personality.feel(feeling, 1.2);
     }
@@ -294,12 +295,9 @@ impl App {
         if let Some(wish) = self.personality.take_wish()
             && free
         {
-            let kind = match wish {
-                Wish::WatchFireflies => Kind::Fireflies,
-                Wish::WatchFish => Kind::Aquarium,
-                Wish::Bounce => Kind::Dvd,
-            };
-            self.play(kind, true);
+            let Wish::Screensaver = wish;
+            let night = !(6..23).contains(&self.now.hour());
+            self.play(Kind::pick_screensaver(night), true);
         }
 
         let size = self.stage_px();
@@ -469,7 +467,7 @@ mod tests {
     fn clicking_a_card_starts_it() {
         let mut app = app();
         press(&mut app, KeyCode::Char('2'));
-        let layout = MenuLayout::new(app.stage, 4);
+        let layout = MenuLayout::new(app.stage, Hall::Screensavers.kinds().len() + 1);
         let card = layout.cards[1];
         app.handle(Input::Mouse(Mouse {
             kind: Pointer::Press,
