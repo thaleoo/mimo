@@ -87,6 +87,18 @@ pub fn configure(mix: Mix) {
     }
 }
 
+/// Skips to the next lo-fi track, if music is playing.
+pub fn next_track() {
+    if let Some(tx) = SENDER.get() {
+        let _ = tx.send(Command::NextTrack);
+    }
+}
+
+/// The lo-fi track playing now, if any.
+pub fn now_playing() -> Option<&'static str> {
+    lofi::now_playing()
+}
+
 /// Beats played by the music so far (MIMO nods along).
 pub fn beat() -> u32 {
     lofi::BEAT.load(std::sync::atomic::Ordering::Relaxed)

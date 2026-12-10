@@ -43,6 +43,8 @@ impl Mix {
 pub enum Command {
     Play(Sfx),
     Mix(Mix),
+    /// Skip to the next lo-fi track.
+    NextTrack,
 }
 
 pub struct Engine {
@@ -76,6 +78,11 @@ impl Engine {
         while let Ok(command) = self.rx.try_recv() {
             match command {
                 Command::Mix(mix) => self.mix = mix,
+                Command::NextTrack => {
+                    if let Some(lofi) = &mut self.music {
+                        lofi.skip();
+                    }
+                }
                 Command::Play(sfx) => {
                     if self.mix.volume <= 0.0 || !self.mix.allows(sfx.category()) {
                         continue;
@@ -116,6 +123,7 @@ impl Engine {
             music = lofi.next_sample() * self.music_gain;
             if self.mix.music <= 0.0 && self.music_gain < 0.001 {
                 self.music = None;
+                super::lofi::NOW_PLAYING.store(usize::MAX, std::sync::atomic::Ordering::Relaxed);
             }
         }
         // A soft limiter, so many sounds at once never clip.

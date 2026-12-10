@@ -65,6 +65,12 @@ background music: jazzy chords on an electric piano, a soft bass, swung
 drums, a few melody notes and the crackle of an old record. It moves to a
 new progression and key every few minutes, and MIMO nods along at home.
 
+There are seven tracks, each with its own mood (*late bus*, *rainy window*,
+*sunday pancakes*, *night shift*, *paper planes*, *cassette dreams*, *tea and
+moss*): different tempo, piano, drums and ambience, some with rain on the
+window. They take turns in shuffled order, a few minutes each; the name
+shows in the header when one starts, and `n` in the settings skips ahead.
+
 ## How it's built
 
 - `mimo/`: the creature. `Mimo` is the body (springs for eye shapes, gaze,

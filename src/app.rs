@@ -50,6 +50,9 @@ pub struct App {
     persist: bool,
     /// The last music beat MIMO nodded to.
     beat: u32,
+    /// The track playing, and seconds since it started.
+    track: Option<&'static str>,
+    track_shown: f32,
 }
 
 impl Default for App {
@@ -65,6 +68,8 @@ impl Default for App {
             settings: Settings::default(),
             persist: false,
             beat: 0,
+            track: None,
+            track_shown: 0.0,
         }
     }
 }
@@ -249,6 +254,10 @@ impl App {
                     self.play(kind, false);
                 }
             }
+            View::Options(_) if code == KeyCode::Char('n') && self.settings.music => {
+                sound::next_track();
+                self.personality.feel(Expression::Curious, 1.0);
+            }
             View::Options(options) => {
                 let before = options.selected;
                 let row = options.row();
@@ -402,6 +411,17 @@ impl App {
             self.play(Kind::pick_screensaver(night), true);
         }
 
+        // A new track: show its name a moment, and MIMO perks up.
+        let track = sound::now_playing();
+        self.track_shown += dt;
+        if track != self.track {
+            if track.is_some() && matches!(self.view, View::Home) {
+                self.personality.feel(Expression::Happy, 1.5);
+            }
+            self.track = track;
+            self.track_shown = 0.0;
+        }
+
         // With music on, MIMO nods along at home.
         let beat = sound::beat();
         if beat != self.beat {
@@ -457,10 +477,12 @@ impl App {
     pub fn status(&self) -> String {
         let mood = self.personality.mood(&self.mimo);
         let music = self.settings.sound && self.settings.music && sound::available();
-        let mood = if music {
-            format!("♪ {mood}")
-        } else {
-            mood.to_string()
+        let track = sound::now_playing().filter(|_| music);
+        let mood = match track {
+            // The track's name shows a while after it starts, then just ♪.
+            Some(name) if self.track_shown < 8.0 => format!("♪ {name} · {mood}"),
+            _ if music => format!("♪ {mood}"),
+            _ => mood.to_string(),
         };
         match &self.view {
             View::Home => mood.to_string(),
@@ -489,12 +511,14 @@ impl App {
                 ("esc", "back"),
                 ("q", "quit"),
             ],
-            View::Options(_) => vec![
-                ("↑↓", "choose"),
-                ("←→", "change"),
-                ("esc", "back"),
-                ("q", "quit"),
-            ],
+            View::Options(_) => {
+                let mut hints = vec![("↑↓", "choose"), ("←→", "change")];
+                if self.settings.music {
+                    hints.push(("n", "next song"));
+                }
+                hints.extend([("esc", "back"), ("q", "quit")]);
+                hints
+            }
             View::Playing(running) => {
                 let mut hints = running.activity.hints().to_vec();
                 hints.extend([("esc", "back"), ("q", "quit")]);
