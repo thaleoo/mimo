@@ -22,9 +22,9 @@ pub enum Dir {
 }
 
 impl Dir {
-    const ALL: [Dir; 4] = [Dir::Up, Dir::Down, Dir::Left, Dir::Right];
+    pub(super) const ALL: [Dir; 4] = [Dir::Up, Dir::Down, Dir::Left, Dir::Right];
 
-    fn gaze(self) -> (f32, f32) {
+    pub(super) fn gaze(self) -> (f32, f32) {
         match self {
             Dir::Up => (0.0, -0.95),
             Dir::Down => (0.0, 0.95),
@@ -42,7 +42,7 @@ impl Dir {
         }
     }
 
-    fn from_key(key: KeyCode) -> Option<Dir> {
+    pub(super) fn from_key(key: KeyCode) -> Option<Dir> {
         match key {
             KeyCode::Up | KeyCode::Char('k') | KeyCode::Char('w') => Some(Dir::Up),
             KeyCode::Down | KeyCode::Char('j') | KeyCode::Char('s') => Some(Dir::Down),
@@ -52,7 +52,7 @@ impl Dir {
         }
     }
 
-    fn random() -> Dir {
+    pub(super) fn random() -> Dir {
         Self::ALL[fastrand::usize(..4)]
     }
 }
@@ -248,33 +248,7 @@ impl Simon {
         };
         centered_text(buf, stage, stage.y, &header, TEXT.color());
 
-        // Arrows around MIMO, lit when shown or pressed.
-        let face = Face::fit(stage.width as f32, stage.height as f32 * 2.0, 0.2);
-        let (w, h) = face.extent();
-        let cx = stage.x as f32 + face.center.0;
-        let cy = stage.y as f32 + face.center.1 / 2.0;
-        let lit = self.shown();
-        for dir in Dir::ALL {
-            let (x, y) = match dir {
-                Dir::Up => (cx, cy - h / 4.0 - 1.0),
-                Dir::Down => (cx, cy + h / 4.0 + 1.0),
-                Dir::Left => (cx - w / 2.0 - 2.0, cy),
-                Dir::Right => (cx + w / 2.0 + 1.0, cy),
-            };
-            let (x, y) = (x.round() as i32, y.round() as i32);
-            let inside = x >= stage.x as i32
-                && y > stage.y as i32
-                && x < stage.right() as i32
-                && y < stage.bottom() as i32;
-            if inside {
-                let style = if lit == Some(dir) {
-                    Style::new().fg(EYE.color()).add_modifier(Modifier::BOLD)
-                } else {
-                    Style::new().fg(FAINT.color())
-                };
-                buf.set_string(x as u16, y as u16, dir.arrow(), style);
-            }
-        }
+        draw_arrows(buf, stage, 0.2, self.shown());
 
         let message = match self.phase {
             Phase::Intro(_) => Some("watch mimo's eyes, then repeat with the arrows"),
@@ -290,6 +264,38 @@ impl Simon {
                 message,
                 DIM.color(),
             );
+        }
+    }
+}
+
+/// Arrows around a face of `size` centered on the stage; `lit` glows.
+pub(super) fn draw_arrows(buf: &mut Buffer, stage: Rect, size: f32, lit: Option<Dir>) {
+    let face = Face::fit(stage.width as f32, stage.height as f32 * 2.0, size);
+    let (w, h) = face.extent();
+    let cx = stage.x as f32 + face.center.0;
+    let cy = stage.y as f32 + face.center.1 / 2.0;
+    for dir in Dir::ALL {
+        let (x, y) = match dir {
+            Dir::Up => (cx, cy - h / 4.0 - 1.0),
+            Dir::Down => (cx, cy + h / 4.0 + 1.0),
+            Dir::Left => (cx - w / 2.0 - 2.0, cy),
+            Dir::Right => (cx + w / 2.0 + 1.0, cy),
+        };
+        // Keep clear of the text rows at the top and bottom of the stage.
+        let lowest = stage.bottom() as f32 - 2.0;
+        let y = y.min(lowest).max(stage.y as f32 + 1.0);
+        let (x, y) = (x.round() as i32, y.round() as i32);
+        let inside = x >= stage.x as i32
+            && y > stage.y as i32
+            && x < stage.right() as i32
+            && y < stage.bottom() as i32;
+        if inside {
+            let style = if lit == Some(dir) {
+                Style::new().fg(EYE.color()).add_modifier(Modifier::BOLD)
+            } else {
+                Style::new().fg(FAINT.color())
+            };
+            buf.set_string(x as u16, y as u16, dir.arrow(), style);
         }
     }
 }

@@ -115,8 +115,8 @@ impl App {
         });
         let feeling = match kind {
             Kind::Dvd => Expression::Happy,
-            Kind::Pong | Kind::Simon => Expression::Excited,
-            Kind::Stare => Expression::Mischievous,
+            Kind::Pong | Kind::Simon | Kind::Reflex => Expression::Excited,
+            Kind::Stare | Kind::Shells => Expression::Mischievous,
             Kind::Fireflies | Kind::Aquarium => Expression::Curious,
         };
         self.personality.feel(feeling, 1.2);
@@ -126,8 +126,12 @@ impl App {
     fn back(&mut self) {
         match &self.view {
             View::Playing(r) if !r.autonomous => {
-                let hall = r.activity.kind().hall();
-                self.open(hall);
+                // Back in the hall, with the card you just left selected.
+                let kind = r.activity.kind();
+                self.open(kind.hall());
+                if let View::Menu(menu) = &mut self.view {
+                    menu.select(kind);
+                }
             }
             View::Home => {}
             _ => self.go_home(),
@@ -407,8 +411,13 @@ mod tests {
         assert_eq!(hall(&app), Some(Hall::Games));
         press(&mut app, KeyCode::Enter);
         assert_eq!(playing(&app), Some((Hall::Games.kinds()[0], false)));
+        press(&mut app, KeyCode::Right);
         press(&mut app, KeyCode::Esc);
         assert_eq!(hall(&app), Some(Hall::Games), "esc goes back to the hall");
+        let View::Menu(menu) = &app.view else {
+            unreachable!()
+        };
+        assert_eq!(menu.selected, 0, "with the game you left selected");
         press(&mut app, KeyCode::Esc);
         assert!(matches!(app.view, View::Home));
         press(&mut app, KeyCode::Char('2'));

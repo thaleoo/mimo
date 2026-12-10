@@ -28,6 +28,13 @@ impl Menu {
         }
     }
 
+    /// Selects the card of an activity, if it is in this hall.
+    pub fn select(&mut self, kind: Kind) {
+        if let Some(i) = self.hall.kinds().iter().position(|&k| k == kind) {
+            self.selected = i;
+        }
+    }
+
     /// Cards, in order: the hall's activities, then `None` for "mimo picks".
     pub fn cards(&self) -> Vec<Option<Kind>> {
         self.hall

@@ -42,8 +42,8 @@ La regla para clasificar:
 | Sigue los ojos (Simón)| hecho  | secuencia de miradas, cada ronda una más |
 | Concurso de miradas   | hecho  | párpados que tiemblan; el primero que parpadea pierde |
 | Eye Pong              | hecho  | tus ojos son las paletas; el mouse mueve la tuya |
-| Trile                 | idea   | tres vasos; MIMO mira de reojo… a veces miente |
-| Reflejos              | idea   | MIMO mira de golpe a un lado; tienes medio segundo |
+| Trile                 | hecho  | tres vasos; su pista miente a veces, y su cara lo delata |
+| Reflejos              | hecho  | mira de golpe a un lado; a veces amaga y te hace caer |
 | Corredor              | idea   | los ojos saltan obstáculos propios (cables, bichitos) |
 | Breakout              | idea   | un ojo es la paleta, el otro sigue la pelota nervioso |
 | Atrapar               | idea   | cosas que caen; su cara cambia según lo que atrapa |

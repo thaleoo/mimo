@@ -7,6 +7,8 @@ pub mod ambient;
 pub mod aquarium;
 pub mod dvd;
 pub mod pong;
+pub mod reflex;
+pub mod shells;
 pub mod simon;
 pub mod stare;
 
@@ -22,6 +24,8 @@ use ambient::Ambient;
 use aquarium::Aquarium;
 use dvd::Dvd;
 use pong::Pong;
+use reflex::Reflex;
+use shells::Shells;
 use simon::Simon;
 use stare::Stare;
 
@@ -44,7 +48,13 @@ impl Hall {
     pub fn kinds(self) -> &'static [Kind] {
         match self {
             Hall::Screensavers => &[Kind::Fireflies, Kind::Aquarium, Kind::Dvd],
-            Hall::Games => &[Kind::Simon, Kind::Stare, Kind::Pong],
+            Hall::Games => &[
+                Kind::Simon,
+                Kind::Shells,
+                Kind::Stare,
+                Kind::Reflex,
+                Kind::Pong,
+            ],
         }
     }
 }
@@ -55,7 +65,9 @@ pub enum Kind {
     Aquarium,
     Dvd,
     Simon,
+    Shells,
     Stare,
+    Reflex,
     Pong,
 }
 
@@ -63,7 +75,7 @@ impl Kind {
     pub fn hall(self) -> Hall {
         match self {
             Kind::Fireflies | Kind::Aquarium | Kind::Dvd => Hall::Screensavers,
-            Kind::Simon | Kind::Stare | Kind::Pong => Hall::Games,
+            Kind::Simon | Kind::Shells | Kind::Stare | Kind::Reflex | Kind::Pong => Hall::Games,
         }
     }
 
@@ -73,7 +85,9 @@ impl Kind {
             Kind::Aquarium => "aquarium",
             Kind::Dvd => "dvd",
             Kind::Simon => "follow the eyes",
+            Kind::Shells => "shell game",
             Kind::Stare => "staring contest",
+            Kind::Reflex => "reflexes",
             Kind::Pong => "eye pong",
         }
     }
@@ -84,7 +98,9 @@ impl Kind {
             Kind::Aquarium => "fish, bubbles, snacks",
             Kind::Dvd => "bounce into a corner",
             Kind::Simon => "repeat where it looks",
+            Kind::Shells => "find the ball. trust it?",
             Kind::Stare => "don't blink first",
+            Kind::Reflex => "look where it looks, fast",
             Kind::Pong => "you against mimo",
         }
     }
@@ -103,7 +119,9 @@ pub enum Activity {
     Aquarium(Aquarium),
     Dvd(Dvd),
     Simon(Simon),
+    Shells(Shells),
     Stare(Stare),
+    Reflex(Reflex),
     Pong(Pong),
 }
 
@@ -114,7 +132,9 @@ impl Activity {
             Kind::Aquarium => Activity::Aquarium(Aquarium::default()),
             Kind::Dvd => Activity::Dvd(Dvd::default()),
             Kind::Simon => Activity::Simon(Simon::default()),
+            Kind::Shells => Activity::Shells(Shells::default()),
             Kind::Stare => Activity::Stare(Stare::default()),
+            Kind::Reflex => Activity::Reflex(Reflex::default()),
             Kind::Pong => Activity::Pong(Pong::default()),
         }
     }
@@ -125,7 +145,9 @@ impl Activity {
             Activity::Aquarium(_) => Kind::Aquarium,
             Activity::Dvd(_) => Kind::Dvd,
             Activity::Simon(_) => Kind::Simon,
+            Activity::Shells(_) => Kind::Shells,
             Activity::Stare(_) => Kind::Stare,
+            Activity::Reflex(_) => Kind::Reflex,
             Activity::Pong(_) => Kind::Pong,
         }
     }
@@ -136,7 +158,9 @@ impl Activity {
             Activity::Aquarium(a) => a.update(dt, world),
             Activity::Dvd(a) => a.update(dt, world),
             Activity::Simon(a) => a.update(dt, world),
+            Activity::Shells(a) => a.update(dt, world),
             Activity::Stare(a) => a.update(dt, world),
+            Activity::Reflex(a) => a.update(dt, world),
             Activity::Pong(a) => a.update(dt, world),
         }
     }
@@ -147,7 +171,9 @@ impl Activity {
             Activity::Fireflies(_) | Activity::Dvd(_) => false,
             Activity::Aquarium(a) => a.on_key(key),
             Activity::Simon(a) => a.on_key(key, world),
+            Activity::Shells(a) => a.on_key(key, world),
             Activity::Stare(a) => a.on_key(key, world),
+            Activity::Reflex(a) => a.on_key(key, world),
             Activity::Pong(a) => a.on_key(key, world),
         }
     }
@@ -158,7 +184,9 @@ impl Activity {
             Activity::Fireflies(_) | Activity::Dvd(_) => false,
             Activity::Aquarium(a) => a.on_mouse(pointer, at),
             Activity::Simon(a) => a.on_mouse(pointer, at, world),
+            Activity::Shells(a) => a.on_mouse(pointer, at, world),
             Activity::Stare(a) => a.on_mouse(pointer, world),
+            Activity::Reflex(a) => a.on_mouse(pointer, at, world),
             Activity::Pong(a) => a.on_mouse(pointer, at),
         }
     }
@@ -170,7 +198,9 @@ impl Activity {
             Activity::Aquarium(a) => a.draw(canvas, mimo),
             Activity::Dvd(a) => a.draw(canvas, mimo),
             Activity::Simon(a) => a.draw(canvas, mimo),
+            Activity::Shells(a) => a.draw(canvas, mimo),
             Activity::Stare(a) => a.draw(canvas, mimo),
+            Activity::Reflex(a) => a.draw(canvas, mimo),
             Activity::Pong(a) => a.draw(canvas, mimo),
         }
     }
@@ -179,7 +209,9 @@ impl Activity {
     pub fn draw_text(&self, buf: &mut Buffer, stage: Rect) {
         match self {
             Activity::Simon(a) => a.draw_text(buf, stage),
+            Activity::Shells(a) => a.draw_text(buf, stage),
             Activity::Stare(a) => a.draw_text(buf, stage),
+            Activity::Reflex(a) => a.draw_text(buf, stage),
             Activity::Pong(a) => a.draw_text(buf, stage),
             Activity::Fireflies(_) | Activity::Aquarium(_) | Activity::Dvd(_) => {}
         }
@@ -202,7 +234,9 @@ impl Activity {
             Activity::Fireflies(_) | Activity::Dvd(_) => &[("←→", "next")],
             Activity::Aquarium(_) => &[("space", "feed"), ("←→", "next")],
             Activity::Simon(_) => &[("←→↑↓", "repeat"), ("enter", "again")],
+            Activity::Shells(_) => &[("←→", "choose"), ("enter", "lift")],
             Activity::Stare(_) => &[("space", "start"), ("any key", "blink")],
+            Activity::Reflex(_) => &[("←→↑↓", "where it looks"), ("enter", "again")],
             Activity::Pong(_) => &[("↑↓", "move"), ("r", "restart"), ("p", "pause")],
         }
     }
@@ -242,6 +276,6 @@ mod tests {
             }
         }
         let total = Hall::Screensavers.kinds().len() + Hall::Games.kinds().len();
-        assert_eq!(total, 6, "a kind is missing from its hall");
+        assert_eq!(total, 8, "a kind is missing from its hall");
     }
 }
