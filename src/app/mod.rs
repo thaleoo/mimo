@@ -9,14 +9,15 @@ use crate::bar::{Bar, BarKey};
 use crate::command::{self, Command};
 use crate::events::{Input, Mouse, Pointer};
 use crate::focus::{self, Focus};
-use crate::health::{self, Sampler};
 use crate::home::Home;
+use crate::info::health::{self, Sampler};
+use crate::info::net::{self, Check};
+use crate::info::weather::{self, Service, Sky};
 use crate::info::{self as info_room, Info, InfoKey, Tab};
 use crate::lang::{self, tr};
 use crate::menu::Menu;
 use crate::mimo::personality::{Personality, Wish};
 use crate::mimo::{Expression, Mimo};
-use crate::net::{self, Check};
 use crate::options::{Options, Row};
 use crate::settings::Settings;
 use crate::sound::{self, Sfx};
@@ -25,7 +26,6 @@ use crate::ui::info::InfoLayout;
 use crate::ui::menu::MenuLayout;
 use crate::ui::options::OptionsLayout;
 use crate::ui::outfit::{Hat, Helmet, Outfit};
-use crate::weather::{self, Service, Sky};
 
 mod commands;
 mod focusing;
@@ -88,7 +88,7 @@ pub struct App {
     /// The internet check, run only when asked.
     pub net: Check,
     /// The git repository MIMO was opened in.
-    pub repo: crate::repo::Watch,
+    pub repo: crate::info::repo::Watch,
     /// What MIMO was asked to say, and for how long it shows.
     echo: Option<(String, f32)>,
     /// Whether the speech was loud a moment ago (to bob on each syllable).
@@ -124,7 +124,7 @@ impl Default for App {
             weather: Service::new("", false),
             net: Check::default(),
             energy_asking: 0.0,
-            repo: crate::repo::Watch::new(std::env::current_dir().unwrap_or_default()),
+            repo: crate::info::repo::Watch::new(std::env::current_dir().unwrap_or_default()),
             echo: None,
             was_loud: false,
             take: None,

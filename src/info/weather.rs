@@ -170,7 +170,7 @@ fn get(agent: &ureq::Agent, url: &str, query: &[(&str, &str)]) -> Result<Value, 
 }
 
 fn fetch(city: &str, lang: &str) -> Result<Weather, String> {
-    let agent = crate::net::agent(Duration::from_secs(10));
+    let agent = crate::info::net::agent(Duration::from_secs(10));
     let found = get(
         &agent,
         "https://geocoding-api.open-meteo.com/v1/search",
