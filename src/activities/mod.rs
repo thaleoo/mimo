@@ -137,6 +137,56 @@ impl Kind {
         }
     }
 
+    /// A sentence or two for the konsola's card: at most 60 letters, two
+    /// lines of 30 (`abouts_and_labels_fit`).
+    pub fn about(self) -> &'static str {
+        match self {
+            Kind::Simon => tr(
+                "Watch where mimo looks, then repeat it.",
+                "Mira adónde mira mimo y repítelo.",
+            ),
+            Kind::Shells => tr(
+                "Follow the ball under the cups. Mimo may hint.",
+                "Sigue la bola bajo los vasos. Mimo da pistas.",
+            ),
+            Kind::Mole => tr(
+                "Whack the critters as they pop up. Never mimo.",
+                "Golpea a los bichos que asoman. Nunca a mimo.",
+            ),
+            Kind::Runner => tr(
+                "Mimo runs. Jump the cables, duck the bugs.",
+                "Mimo corre. Salta cables, agáchate ante bichos.",
+            ),
+            Kind::Breakout => tr(
+                "Its face is the paddle. Break every brick.",
+                "Su cara es la paleta. Rompe los ladrillos.",
+            ),
+            Kind::Catch => tr(
+                "Catch stars and hearts. Dodge the rocks.",
+                "Atrapa estrellas y corazones. Esquiva rocas.",
+            ),
+            Kind::Pong => tr(
+                "You against mimo, paddle to paddle.",
+                "Tú contra mimo, paleta contra paleta.",
+            ),
+            _ => self.blurb(),
+        }
+    }
+
+    /// The cartridge's label: up to three letters.
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::Simon => "EYE",
+            Kind::Shells => "CUP",
+            Kind::Mole => "BOP",
+            Kind::Runner => "RUN",
+            Kind::Breakout => "BRK",
+            Kind::Catch => "STR",
+            Kind::Pong => "PNG",
+            _ => "?",
+        }
+    }
+
     /// A fixed name for files (the records), the same in every language.
     pub fn key(self) -> &'static str {
         match self {
@@ -583,5 +633,18 @@ mod tests {
     #[test]
     fn screensavers_have_no_pilot() {
         assert_eq!(Activity::new(Kind::Aquarium).demo_key(), None);
+    }
+
+    #[test]
+    fn abouts_and_labels_fit() {
+        use crate::lang::{self, Lang};
+        for lang in [Lang::En, Lang::Es] {
+            lang::set(lang);
+            for kind in Hall::Games.kinds() {
+                assert!(kind.about().chars().count() <= 60, "{}", kind.about());
+                assert!(kind.label().chars().count() <= 3, "{}", kind.label());
+            }
+        }
+        lang::set(Lang::En);
     }
 }

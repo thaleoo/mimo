@@ -45,6 +45,7 @@ impl Demo {
     }
 
     /// Rounds finished so far.
+    #[cfg(test)]
     pub fn rounds(&self) -> u32 {
         self.rounds
     }

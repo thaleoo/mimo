@@ -7,6 +7,7 @@ use ratatui::layout::Rect;
 use crate::activities::{Activity, Hall, Kind, World};
 use crate::bar::{Bar, BarKey};
 use crate::command::{self, Command};
+use crate::demo::Demo;
 use crate::events::{Input, Mouse, Pointer};
 use crate::focus::{self, Focus};
 use crate::home::Home;
@@ -24,6 +25,7 @@ use crate::settings::Settings;
 use crate::sound::{self, Sfx};
 use crate::ui;
 use crate::ui::info::InfoLayout;
+use crate::ui::konsola::KonsolaLayout;
 use crate::ui::menu::MenuLayout;
 use crate::ui::options::OptionsLayout;
 use crate::ui::outfit::{Hat, Helmet, Outfit};
@@ -84,6 +86,8 @@ pub struct App {
     pub focus: Focus,
     /// The games' history, on disk.
     pub records: Records,
+    /// The focused game playing itself on the konsola's screen.
+    pub demo: Option<Demo>,
     since_input: f32,
     /// How the computer is doing, and the weather.
     pub health: Sampler,
@@ -123,6 +127,7 @@ impl Default for App {
             wardrobe_in: 0.0,
             focus: Focus::default(),
             records: Records::load(),
+            demo: None,
             since_input: 0.0,
             health: Sampler::default(),
             weather: Service::new("", false),
@@ -202,6 +207,7 @@ impl App {
 
     fn leave(&mut self) {
         self.settle_game();
+        self.demo = None;
         // Whatever was going on, MIMO is free to blink again.
         self.mimo.hold_blinks(false);
     }

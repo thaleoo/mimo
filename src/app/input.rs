@@ -122,7 +122,12 @@ impl App {
             View::Home => self.home_key(code),
             View::Menu(menu) => {
                 let before = menu.selected;
-                let columns = MenuLayout::new(self.stage, menu.cards().len()).columns();
+                let columns = if menu.hall == Hall::Games {
+                    // One shelf: up and down have nowhere to go.
+                    menu.cards().len()
+                } else {
+                    MenuLayout::new(self.stage, menu.cards().len()).columns()
+                };
                 let chosen = menu.on_key(code, columns, &mut self.personality);
                 if menu.selected != before {
                     sound::cue(Sfx::Tick);
@@ -242,6 +247,33 @@ impl App {
             View::Home => {
                 self.home
                     .on_mouse(mouse.kind, at, size, &mut self.mimo, &mut self.personality);
+            }
+            View::Menu(menu) if menu.hall == Hall::Games => {
+                self.personality.on_input(&mut self.mimo);
+                let layout = KonsolaLayout::new(stage, menu.cards().len());
+                let cart = layout.cart_at(mouse.column, mouse.row);
+                let busy = menu.is_choosing();
+                match (mouse.kind, cart) {
+                    (Pointer::Move, Some(cart)) if !busy && menu.selected != cart => {
+                        sound::cue(Sfx::Tick);
+                        menu.selected = cart;
+                    }
+                    // A click on the one already up puts it in.
+                    (Pointer::Press, Some(cart)) if !busy && menu.selected != cart => {
+                        sound::cue(Sfx::Tick);
+                        menu.selected = cart;
+                    }
+                    (Pointer::Press, Some(cart)) => {
+                        menu.choose(cart, &mut self.personality);
+                        sound::cue(Sfx::Choose);
+                    }
+                    (Pointer::Press, None) if layout.screen_at(mouse.column, mouse.row) => {
+                        let selected = menu.selected;
+                        menu.choose(selected, &mut self.personality);
+                        sound::cue(Sfx::Choose);
+                    }
+                    _ => {}
+                }
             }
             View::Menu(menu) => {
                 self.personality.on_input(&mut self.mimo);

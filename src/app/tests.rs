@@ -185,6 +185,10 @@ fn number_keys_open_the_halls_and_enter_starts_a_game() {
     press(&mut app, KeyCode::Char('3'));
     assert_eq!(hall(&app), Some(Hall::Games));
     press(&mut app, KeyCode::Enter);
+    // The cartridge goes in, then the game starts.
+    for _ in 0..20 {
+        app.update(1.0 / 30.0);
+    }
     assert_eq!(playing(&app), Some((Hall::Games.kinds()[0], false)));
     press(&mut app, KeyCode::Right);
     press(&mut app, KeyCode::Esc);
