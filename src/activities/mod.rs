@@ -165,27 +165,23 @@ impl Kind {
         }
     }
 
+    /// A few words for its card: at most 21 letters in either language,
+    /// to fit the narrowest card (`blurbs_fit_their_cards`).
     pub fn blurb(self) -> &'static str {
         match self {
             Kind::Fireflies => tr("drift and glow", "flotan y brillan"),
-            Kind::Aquarium => tr("fish, bubbles, snacks", "peces, burbujas, comida"),
+            Kind::Aquarium => tr("fish and bubbles", "peces y burbujas"),
             Kind::Night => tr("make a wish", "pide un deseo"),
-            Kind::Rain => tr(
-                "listen, and mind the thunder",
-                "escucha, y ojo con el trueno",
-            ),
-            Kind::Snow => tr("it piles up on its eyes", "se le acumula en los ojos"),
-            Kind::Voyage => tr("planets, galaxies, someone", "planetas, galaxias, alguien"),
-            Kind::Dvd => tr("bounce into a corner", "rebota hasta una esquina"),
-            Kind::Simon => tr("repeat where it looks", "repite adónde mira"),
-            Kind::Shells => tr("find the ball. trust it?", "encuentra la bola. ¿le crees?"),
+            Kind::Rain => tr("mind the thunder", "ojo con el trueno"),
+            Kind::Snow => tr("snow on its eyes", "nieve en los ojos"),
+            Kind::Voyage => tr("planets and more", "planetas y más"),
+            Kind::Dvd => tr("aim for a corner", "busca la esquina"),
+            Kind::Simon => tr("repeat its looks", "repite sus miradas"),
+            Kind::Shells => tr("find the ball", "encuentra la bola"),
             Kind::Mole => tr("but never mimo", "pero nunca a mimo"),
-            Kind::Breakout => tr("its face is the paddle", "su cara es la paleta"),
-            Kind::Catch => tr("stars yes, rocks no", "estrellas sí, rocas no"),
-            Kind::Runner => tr(
-                "jump the cables, duck the bugs",
-                "salta cables, esquiva bichos",
-            ),
+            Kind::Breakout => tr("its face, the paddle", "su cara es la paleta"),
+            Kind::Catch => tr("stars yes, rocks no", "estrellas, no rocas"),
+            Kind::Runner => tr("jump and duck", "salta y agáchate"),
             Kind::Pong => tr("you against mimo", "tú contra mimo"),
         }
     }
@@ -454,6 +450,22 @@ fn centered_text(buf: &mut Buffer, stage: Rect, y: u16, text: &str, color: ratat
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn blurbs_fit_their_cards() {
+        use crate::lang::{self, Lang};
+        for lang in [Lang::En, Lang::Es] {
+            lang::set(lang);
+            for hall in [Hall::Screensavers, Hall::Games] {
+                for kind in hall.kinds() {
+                    let (name, blurb) = (kind.name(), kind.blurb());
+                    assert!(name.chars().count() <= 21, "{name}");
+                    assert!(blurb.chars().count() <= 21, "{blurb}");
+                }
+            }
+        }
+        lang::set(Lang::En);
+    }
+
     use super::*;
 
     #[test]

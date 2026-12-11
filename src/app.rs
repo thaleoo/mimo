@@ -861,7 +861,8 @@ impl App {
             View::Home => self.home_key(code),
             View::Menu(menu) => {
                 let before = menu.selected;
-                let chosen = menu.on_key(code, &mut self.personality);
+                let columns = MenuLayout::new(self.stage, menu.cards().len()).columns();
+                let chosen = menu.on_key(code, columns, &mut self.personality);
                 if menu.selected != before {
                     sound::cue(Sfx::Tick);
                 }
@@ -1354,7 +1355,7 @@ impl App {
                 ("←→↑↓", tr("look", "mirar")),
             ],
             View::Menu(_) => vec![
-                ("←→", tr("choose", "elegir")),
+                ("←↑↓→", tr("choose", "elegir")),
                 ("enter", tr("go", "ir")),
                 ("m", tr("mimo picks", "mimo elige")),
                 ("esc", tr("back", "volver")),

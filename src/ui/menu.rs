@@ -58,6 +58,16 @@ impl MenuLayout {
     }
 
     /// The card under a terminal cell.
+    /// How many cards sit side by side.
+    pub fn columns(&self) -> usize {
+        let first = self.cards.first().map(|c| c.y);
+        self.cards
+            .iter()
+            .filter(|c| Some(c.y) == first)
+            .count()
+            .max(1)
+    }
+
     pub fn card_at(&self, column: u16, row: u16) -> Option<usize> {
         self.cards.iter().position(|card| {
             column >= card.x && column < card.right() && row >= card.y && row < card.bottom()

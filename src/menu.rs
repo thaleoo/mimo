@@ -50,27 +50,46 @@ impl Menu {
         self.choosing.is_some()
     }
 
-    /// Moves the selection, or starts what is selected.
-    pub fn on_key(&mut self, key: KeyCode, personality: &mut Personality) -> Option<Kind> {
+    /// Moves the selection, or starts what is selected. ←→ go card by
+    /// card; ↑↓ go row by row in a grid `columns` wide.
+    pub fn on_key(
+        &mut self,
+        key: KeyCode,
+        columns: usize,
+        personality: &mut Personality,
+    ) -> Option<Kind> {
         if self.is_choosing() {
             return None;
         }
         let count = self.cards().len();
+        let columns = columns.clamp(1, count);
+        let rows = count.div_ceil(columns);
+        let (row, column) = (self.selected / columns, self.selected % columns);
         match key {
-            KeyCode::Left
-            | KeyCode::Up
-            | KeyCode::Char('h')
-            | KeyCode::Char('k')
-            | KeyCode::BackTab => {
+            KeyCode::Left | KeyCode::Char('h') | KeyCode::BackTab => {
                 self.selected = (self.selected + count - 1) % count;
                 None
             }
-            KeyCode::Right
-            | KeyCode::Down
-            | KeyCode::Char('l')
-            | KeyCode::Char('j')
-            | KeyCode::Tab => {
+            KeyCode::Right | KeyCode::Char('l') | KeyCode::Tab => {
                 self.selected = (self.selected + 1) % count;
+                None
+            }
+            KeyCode::Up | KeyCode::Char('k') => {
+                // From the top row, round to the bottom (the same column, or
+                // the last card if the bottom row is short).
+                self.selected = if row > 0 {
+                    self.selected - columns
+                } else {
+                    ((rows - 1) * columns + column).min(count - 1)
+                };
+                None
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.selected = if row + 1 < rows {
+                    (self.selected + columns).min(count - 1)
+                } else {
+                    column
+                };
                 None
             }
             KeyCode::Enter | KeyCode::Char(' ') => self.choose(self.selected, personality),
@@ -132,21 +151,51 @@ mod tests {
         let mut p = Personality::default();
         let mut menu = Menu::new(Hall::Games);
         let count = menu.cards().len();
-        menu.on_key(KeyCode::Left, &mut p);
+        menu.on_key(KeyCode::Left, 3, &mut p);
         assert_eq!(menu.selected, count - 1);
-        menu.on_key(KeyCode::Right, &mut p);
+        menu.on_key(KeyCode::Right, 3, &mut p);
         assert_eq!(menu.selected, 0);
         let first = Hall::Games.kinds()[0];
-        assert_eq!(menu.on_key(KeyCode::Enter, &mut p), Some(first));
+        assert_eq!(menu.on_key(KeyCode::Enter, 3, &mut p), Some(first));
+    }
+
+    #[test]
+    fn up_and_down_go_row_by_row() {
+        let mut p = Personality::default();
+        // 8 cards, 3 a row: 0 1 2 / 3 4 5 / 6 7.
+        let mut menu = Menu::new(Hall::Games);
+        assert_eq!(menu.cards().len(), 8);
+        menu.selected = 1;
+        menu.on_key(KeyCode::Down, 3, &mut p);
+        assert_eq!(menu.selected, 4);
+        menu.on_key(KeyCode::Down, 3, &mut p);
+        assert_eq!(menu.selected, 7);
+        menu.on_key(KeyCode::Down, 3, &mut p);
+        assert_eq!(menu.selected, 1, "round to the top");
+        menu.selected = 2;
+        menu.on_key(KeyCode::Up, 3, &mut p);
+        assert_eq!(menu.selected, 7, "short bottom row: its last card");
+        menu.selected = 5;
+        menu.on_key(KeyCode::Down, 3, &mut p);
+        assert_eq!(menu.selected, 7);
+        menu.on_key(KeyCode::Up, 3, &mut p);
+        assert_eq!(menu.selected, 4);
+        // One column: up and down are just previous and next.
+        menu.on_key(KeyCode::Down, 1, &mut p);
+        assert_eq!(menu.selected, 5);
     }
 
     #[test]
     fn mimo_picks_one_of_the_hall_after_a_moment() {
         let mut p = Personality::default();
         let mut menu = Menu::new(Hall::Screensavers);
-        assert_eq!(menu.on_key(KeyCode::Char('m'), &mut p), None);
+        assert_eq!(menu.on_key(KeyCode::Char('m'), 3, &mut p), None);
         assert!(menu.is_choosing());
-        assert_eq!(menu.on_key(KeyCode::Enter, &mut p), None, "busy choosing");
+        assert_eq!(
+            menu.on_key(KeyCode::Enter, 3, &mut p),
+            None,
+            "busy choosing"
+        );
         let mut pick = None;
         for _ in 0..(3 * 30) {
             if let Some(kind) = menu.update(1.0 / 30.0, &mut p) {
