@@ -56,6 +56,26 @@ click drops a snack where you click.
 
 MIMO also notices when you come back to its terminal window after a while.
 
+## Focus
+
+You decide how much effective time you want today and when to pause;
+MIMO keeps count. Nothing is detected automatically and nothing nags.
+
+- `f` at home (or `:focus [label]`, `:enfoque [etiqueta]`, `:sigue`)
+  starts a block; `f` again or `:pause` pauses it. Quitting pauses too.
+- `:goal 4h` (also `90m`, `1h30`) sets today's goal; `:goal off` clears it.
+  The header shows `▸ 1h 05m / 4h` while focusing, `‖` while paused.
+- `:today` shows the day by label; `:week` a little bar per day.
+- While you focus MIMO stays with you: it doesn't doze off or wander to
+  a screensaver. After 50 minutes in one block it invites you, once, to
+  take a break (or play something); reaching the goal is a small party.
+- Back after more than two hours without touching it, MIMO asks whether
+  you were still at it: `:yes` counts it all, `:no` takes the time away
+  out.
+
+Each day is a text file in `~/.local/share/mimo/focus/` (`start end
+label` per line, plus the goal), easy to read or delete.
+
 ## Wardrobe
 
 MIMO dresses for the occasion: an astronaut helmet on its voyage, a

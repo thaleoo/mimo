@@ -8,6 +8,7 @@ use crate::activities::{Activity, Hall, Kind, World};
 use crate::bar::{Bar, BarKey};
 use crate::command::{self, Command};
 use crate::events::{Input, Mouse, Pointer};
+use crate::focus::{self, Focus};
 use crate::home::Home;
 use crate::lang::{self, tr};
 use crate::menu::Menu;
@@ -63,6 +64,9 @@ pub struct App {
     /// What MIMO wears around the house, and when it changes next.
     pub wardrobe: Outfit,
     wardrobe_in: f32,
+    /// Effective time today, and seconds since you last touched MIMO.
+    pub focus: Focus,
+    since_input: f32,
 }
 
 impl Default for App {
@@ -84,6 +88,8 @@ impl Default for App {
             notice: None,
             wardrobe: Outfit::NONE,
             wardrobe_in: 0.0,
+            focus: Focus::default(),
+            since_input: 0.0,
         }
     }
 }
@@ -102,12 +108,18 @@ impl App {
                 Outfit::NONE
             },
             wardrobe_in: crate::anim::random(300.0, 900.0),
+            focus: Focus::load(Local::now()),
             ..App::default()
         }
     }
 
     pub fn is_running(&self) -> bool {
         self.running
+    }
+
+    /// On the way out: an open focus block is paused, so it is saved.
+    pub fn shutdown(&mut self) {
+        self.focus.pause(Local::now());
     }
 
     /// Records the terminal size the last frame was drawn at.
@@ -124,6 +136,9 @@ impl App {
     }
 
     pub fn handle(&mut self, input: Input) {
+        if matches!(input, Input::Key(_) | Input::Mouse(_)) {
+            self.welcome_back();
+        }
         match input {
             Input::Key(key) => self.on_key(key),
             Input::Mouse(mouse) => self.on_mouse(mouse),
@@ -271,6 +286,9 @@ impl App {
             KeyCode::Char('3') => self.open(Hall::Games),
             KeyCode::Char('4') => self.open_options(),
             KeyCode::Char(':') => self.open_bar(),
+            KeyCode::Char('f') if matches!(self.view, View::Home | View::Menu(_)) => {
+                self.toggle_focus()
+            }
             KeyCode::Esc => self.back(),
             // A key that only woke MIMO up does nothing else.
             _ if interrupted => {}
@@ -278,11 +296,150 @@ impl App {
         }
     }
 
+    // --- Focus -------------------------------------------------------------
+
+    /// Back after a long silence while focusing: MIMO asks whether it
+    /// still counts.
+    fn welcome_back(&mut self) {
+        let away = self.since_input;
+        self.since_input = 0.0;
+        self.focus.came_back(self.now, away);
+        if self.focus.asking.is_some() {
+            self.notify(
+                format!(
+                    "{} {} · {}",
+                    tr("you were away", "estuviste fuera"),
+                    focus::short(away as u32),
+                    tr("still focusing? :yes / :no", "¿seguías enfocado? :sí / :no"),
+                ),
+                20.0,
+            );
+            self.personality.feel(Expression::Curious, 2.0);
+        }
+    }
+
+    fn start_focus(&mut self, label: Option<&str>) {
+        let resumed = self.focus.today(&self.now) > 0;
+        self.focus.start(self.now, label);
+        sound::cue(Sfx::Go);
+        self.mimo.squash(0.3);
+        // Ready: MIMO perks up, and stays with you.
+        self.personality.feel(
+            if resumed {
+                Expression::Happy
+            } else {
+                Expression::Excited
+            },
+            1.2,
+        );
+        let label = self
+            .focus
+            .active
+            .as_ref()
+            .map(|(_, l)| l.clone())
+            .unwrap_or_default();
+        let text = if label.is_empty() {
+            tr(
+                "focus on · :pause when you want",
+                "enfoque · :pausa cuando quieras",
+            )
+            .to_string()
+        } else {
+            format!("{} · {label}", tr("focus on", "enfoque"))
+        };
+        self.notify(text, 2.5);
+    }
+
+    fn pause_focus(&mut self) {
+        match self.focus.pause(self.now) {
+            Some(seconds) => {
+                sound::cue(Sfx::Back);
+                self.personality.feel(Expression::Happy, 1.0);
+                self.notify(
+                    format!(
+                        "{} · {} {}",
+                        tr("paused", "en pausa"),
+                        focus::short(seconds),
+                        tr("this block", "este bloque"),
+                    ),
+                    2.5,
+                );
+            }
+            None => self.notify(
+                tr(
+                    "not focusing · :focus to start",
+                    "no estás en enfoque · :enfoque para empezar",
+                ),
+                2.5,
+            ),
+        }
+    }
+
+    fn toggle_focus(&mut self) {
+        if self.focus.is_active() {
+            self.pause_focus();
+        } else {
+            self.start_focus(None);
+        }
+    }
+
+    /// `2h 05m / 4h`, or just the time when there is no goal.
+    fn focus_progress(&self) -> String {
+        let done = focus::short(self.focus.today(&self.now));
+        match self.focus.goal {
+            Some(goal) => format!("{done} / {}", focus::short(goal).replace(" 00m", "")),
+            None => done,
+        }
+    }
+
+    fn today_summary(&self) -> String {
+        let mut text = format!("{} {}", tr("today", "hoy"), self.focus_progress());
+        for (label, seconds) in self.focus.by_label(&self.now).into_iter().take(4) {
+            let label = if label.is_empty() {
+                tr("(no label)", "(sin etiqueta)").to_string()
+            } else {
+                label
+            };
+            text.push_str(&format!(" · {label} {}", focus::short(seconds)));
+        }
+        text
+    }
+
+    fn week_summary(&self) -> String {
+        const BARS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+        let week = self.focus.week(&self.now);
+        let most = week.iter().map(|(_, s)| *s).max().unwrap_or(0).max(1);
+        let days_en = ["mo", "tu", "we", "th", "fr", "sa", "su"];
+        let days_es = ["lu", "ma", "mi", "ju", "vi", "sá", "do"];
+        let total: u32 = week.iter().map(|(_, s)| s).sum();
+        let mut parts = Vec::new();
+        for (day, seconds) in week {
+            use chrono::Datelike;
+            let i = day.weekday().num_days_from_monday() as usize;
+            let name = tr(days_en[i], days_es[i]);
+            let bar = if seconds == 0 {
+                "·"
+            } else {
+                BARS[((seconds * 7) / most) as usize]
+            };
+            parts.push(format!("{name} {bar} {}", focus::short(seconds)));
+        }
+        format!(
+            "{} · {} {}",
+            parts.join("  "),
+            tr("total", "total"),
+            focus::short(total)
+        )
+    }
+
     // --- Command bar -----------------------------------------------------
 
     pub fn open_bar(&mut self) {
         self.bar.open();
-        self.notice = None;
+        // A pending question stays up while you answer it.
+        if self.focus.asking.is_none() {
+            self.notice = None;
+        }
         sound::cue(Sfx::Tick);
         // Something is about to be said: MIMO leans in.
         self.personality.feel(Expression::Curious, 1.2);
@@ -455,6 +612,38 @@ impl App {
             Command::Undress => {
                 self.wardrobe = Outfit::NONE;
                 self.personality.feel(Expression::Neutral, 1.0);
+            }
+            Command::Focus(label) => self.start_focus(label.as_deref()),
+            Command::Pause => self.pause_focus(),
+            Command::Goal(goal) => {
+                self.focus.set_goal(self.now, goal);
+                let text = match goal {
+                    Some(_) => format!(
+                        "{} · {}",
+                        tr("goal set", "meta lista"),
+                        self.focus_progress()
+                    ),
+                    None => {
+                        tr("no goal today, it just adds up", "sin meta hoy, solo suma").to_string()
+                    }
+                };
+                self.notify(text, 3.0);
+                self.personality.feel(Expression::Happy, 1.0);
+            }
+            Command::Today => self.notify(self.today_summary(), 8.0),
+            Command::Week => self.notify(self.week_summary(), 10.0),
+            Command::Answer(kept) => {
+                if self.focus.asking.is_some() {
+                    self.focus.answer(self.now, kept);
+                    let text = if kept {
+                        tr("counted, all of it", "contado, todo")
+                    } else {
+                        tr("left out the time away", "quité el tiempo fuera")
+                    };
+                    self.notify(format!("{text} · {}", self.focus_progress()), 3.0);
+                } else {
+                    self.personality.feel(Expression::Confused, 1.0);
+                }
             }
             Command::Help => {
                 // Help keeps the bar open, to try something right away.
@@ -662,6 +851,41 @@ impl App {
         if self.bar.update(dt) {
             self.close_bar();
         }
+        // Focusing: MIMO stays with you (no naps, no wandering off), and
+        // speaks up for the goal or after a long stretch.
+        self.since_input += dt;
+        if self.focus.is_active() {
+            self.personality.engaged();
+        }
+        match self.focus.tick(self.now) {
+            Some(focus::Event::GoalReached) => {
+                sound::cue(Sfx::Win);
+                self.mimo.squash(0.7);
+                self.personality.feel(Expression::Excited, 2.5);
+                self.personality.speak("done!", 2.0);
+                self.notify(
+                    format!(
+                        "{} {}",
+                        tr("goal reached!", "¡meta cumplida!"),
+                        self.focus_progress()
+                    ),
+                    8.0,
+                );
+            }
+            Some(focus::Event::BreakTime) => {
+                self.mimo.squash(-0.4);
+                self.personality.feel(Expression::Sleepy, 1.5);
+                self.notify(
+                    tr(
+                        "a long stretch · a break? :pause, or :play something",
+                        "un buen rato seguido · ¿un descanso? :pausa, o :jugar algo",
+                    ),
+                    15.0,
+                );
+            }
+            None => {}
+        }
+
         // Now and then MIMO changes clothes, while you aren't looking.
         self.wardrobe_in -= dt;
         if self.wardrobe_in <= 0.0 && !matches!(self.view, View::Home) {
@@ -763,6 +987,13 @@ impl App {
         let mood = self.personality.mood(&self.mimo);
         let music = self.settings.sound && self.settings.music && sound::available();
         let track = sound::now_playing().filter(|_| music);
+        let mood = if self.focus.is_active() {
+            format!("▸ {} · {mood}", self.focus_progress())
+        } else if self.focus.today(&self.now) > 0 || self.focus.goal.is_some() {
+            format!("‖ {} · {mood}", self.focus_progress())
+        } else {
+            mood.to_string()
+        };
         let mood = match track {
             // The track's name shows a while after it starts, then just ♪.
             Some((name, nombre)) if self.track_shown < 8.0 => {
@@ -788,6 +1019,14 @@ impl App {
                 ("3", tr("games", "juegos")),
                 ("4", tr("settings", "ajustes")),
                 (":", tr("commands", "comandos")),
+                (
+                    "f",
+                    if self.focus.is_active() {
+                        tr("pause", "pausa")
+                    } else {
+                        tr("focus", "enfoque")
+                    },
+                ),
                 ("e", tr("faces", "caras")),
                 ("q", tr("quit", "salir")),
                 ("←→↑↓", tr("look", "mirar")),
@@ -944,6 +1183,50 @@ mod tests {
             _ => unreachable!(),
         };
         assert_eq!(before, after);
+    }
+
+    #[test]
+    fn f_starts_and_pauses_focus_and_the_header_shows_it() {
+        let mut app = app();
+        press(&mut app, KeyCode::Char('f'));
+        assert!(app.focus.is_active());
+        assert!(app.status().starts_with("▸ "), "{}", app.status());
+        press(&mut app, KeyCode::Char('f'));
+        assert!(!app.focus.is_active());
+    }
+
+    #[test]
+    fn while_focusing_mimo_stays_awake_and_does_not_wander_off() {
+        let mut app = app();
+        press(&mut app, KeyCode::Char(':'));
+        type_line(&mut app, "focus code");
+        press(&mut app, KeyCode::Enter);
+        for _ in 0..(20 * 60 * 2) {
+            app.update(0.5);
+        }
+        assert!(!app.personality.is_asleep());
+        assert!(matches!(app.view, View::Home), "no screensaver on its own");
+    }
+
+    #[test]
+    fn coming_back_after_hours_mimo_asks_and_no_takes_the_time_out() {
+        let mut app = app();
+        // Three in the afternoon: the block started at noon.
+        app.now = Local::now()
+            .with_hour(15)
+            .and_then(|t| t.with_minute(0))
+            .unwrap();
+        press(&mut app, KeyCode::Char('f'));
+        app.focus.active.as_mut().unwrap().0 = 12 * 3600;
+        app.since_input = 2.5 * 3600.0;
+        press(&mut app, KeyCode::Char(':'));
+        assert!(app.focus.asking.is_some());
+        assert!(app.notice().is_some_and(|n| n.contains(":no")));
+        type_line(&mut app, "no");
+        press(&mut app, KeyCode::Enter);
+        assert!(app.focus.asking.is_none());
+        let counted = app.focus.today(&app.now);
+        assert!((1700..=1900).contains(&counted), "{counted}");
     }
 
     #[test]

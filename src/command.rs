@@ -4,7 +4,7 @@
 use crate::activities::{Hall, Kind};
 use crate::lang::{Lang, current, tr};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
     Home,
     Open(Hall),
@@ -26,6 +26,15 @@ pub enum Command {
     /// Put on something new, or take it all off.
     Dress,
     Undress,
+    /// Start (or switch) a focus block, with an optional label.
+    Focus(Option<String>),
+    Pause,
+    /// The day's goal, in seconds; `None` clears it.
+    Goal(Option<u32>),
+    Today,
+    Week,
+    /// Yes or no, to MIMO's question after a long silence.
+    Answer(bool),
     Help,
     Quit,
 }
@@ -52,6 +61,11 @@ const WORDS: &[(&str, &str)] = &[
     ("love", "amor"),
     ("dress", "vestir"),
     ("undress", "desvestir"),
+    ("focus", "enfoque"),
+    ("pause", "pausa"),
+    ("goal", "meta"),
+    ("today", "hoy"),
+    ("week", "semana"),
     ("quit", "salir"),
 ];
 
@@ -77,6 +91,11 @@ fn canonical(word: &str) -> &str {
         "amor" => "love",
         "vestir" | "ropa" | "disfraz" => "dress",
         "desvestir" => "undress",
+        "enfoque" | "foco" | "sigue" | "seguir" => "focus",
+        "pausa" | "pausar" => "pause",
+        "meta" | "objetivo" => "goal",
+        "hoy" => "today",
+        "semana" => "week",
         "salir" | "chao" | "adiós" | "adios" => "quit",
         "sí" | "si" | "encender" => "on",
         "apagar" | "no" => "off",
@@ -107,7 +126,7 @@ const KINDS: &[(Kind, &[&str])] = &[
         ],
     ),
     (Kind::Dvd, &["dvd"]),
-    (Kind::Simon, &["simon", "follow", "sigue", "ojos"]),
+    (Kind::Simon, &["simon", "follow", "ojos"]),
     (Kind::Shells, &["shells", "shell", "trile", "vasos"]),
     (
         Kind::Mole,
@@ -123,9 +142,11 @@ const KINDS: &[(Kind, &[&str])] = &[
 pub fn help() -> &'static str {
     tr(
         "home · games · screensavers · settings · play <name> · random · \
-music · next · volume <0-10> · mute · sleep · pet · dress · quit",
+music · next · volume <0-10> · mute · focus [label] · pause · goal 4h · today · week · \
+sleep · pet · dress · quit",
         "inicio · juegos · salvapantallas · ajustes · jugar <nombre> · azar · \
-música · siguiente · volumen <0-10> · silencio · dormir · acariciar · vestir · salir",
+música · siguiente · volumen <0-10> · silencio · enfoque [etiqueta] · pausa · meta 4h · \
+hoy · semana · dormir · acariciar · vestir · salir",
     )
 }
 
@@ -197,6 +218,16 @@ pub fn parse(text: &str) -> Option<Command> {
         "love" | "<3" if alone => Command::Love,
         "dress" | "outfit" | "clothes" if alone => Command::Dress,
         "undress" if alone => Command::Undress,
+        "focus" | "work" => Command::Focus((!alone).then(|| rest.join(" "))),
+        "pause" | "break" | "stop" if alone => Command::Pause,
+        "goal" if rest.len() == 1 => match arg? {
+            "off" | "none" => Command::Goal(None),
+            time => Command::Goal(Some(crate::focus::parse_duration(time)?)),
+        },
+        "today" if alone => Command::Today,
+        "week" if alone => Command::Week,
+        "on" | "yes" if alone => Command::Answer(true),
+        "off" if alone => Command::Answer(false),
         "quit" | "exit" | "bye" if alone => Command::Quit,
         word if alone => {
             if let Some(hall) = hall_named(word) {
@@ -293,6 +324,16 @@ mod tests {
             parse("salvapantallas"),
             Some(Command::Open(Hall::Screensavers))
         );
+        assert_eq!(parse("sigue"), Some(Command::Focus(None)));
+        assert_eq!(
+            parse("focus deep work"),
+            Some(Command::Focus(Some("deep work".into())))
+        );
+        assert_eq!(parse("meta 1h30"), Some(Command::Goal(Some(90 * 60))));
+        assert_eq!(parse("goal off"), Some(Command::Goal(None)));
+        assert_eq!(parse("pausa"), Some(Command::Pause));
+        assert_eq!(parse("sí"), Some(Command::Answer(true)));
+        assert_eq!(parse("no"), Some(Command::Answer(false)));
     }
 
     #[test]
@@ -338,6 +379,7 @@ mod tests {
                 let text = match canonical(word) {
                     "volume" => format!("{word} 5"),
                     "sound" => format!("{word} sí"),
+                    "goal" => format!("{word} 2h"),
                     _ => word.to_string(),
                 };
                 assert!(parse(&text).is_some(), "{text}");

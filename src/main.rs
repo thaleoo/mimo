@@ -6,6 +6,7 @@ mod app;
 mod bar;
 mod command;
 mod events;
+mod focus;
 mod home;
 mod lang;
 mod menu;
@@ -106,9 +107,16 @@ fn restore() {
 
 fn run(terminal: &mut DefaultTerminal, settings: Settings) -> io::Result<()> {
     let mut app = App::with_settings(settings);
+    let result = run_loop(terminal, &mut app);
+    // Leaving pauses whatever focus block was going on.
+    app.shutdown();
+    result
+}
+
+fn run_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
     let mut last = Instant::now();
     while app.is_running() {
-        let frame = terminal.draw(|frame| ui::draw(frame, &app))?;
+        let frame = terminal.draw(|frame| ui::draw(frame, app))?;
         app.set_screen(frame.area);
 
         // Handle input as it arrives until the next frame is due.

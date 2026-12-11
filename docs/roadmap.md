@@ -140,5 +140,5 @@ Detalles a decidir:
 4. ~~Sonido sintetizado y pestaña de ajustes~~ (hecho)
 5. ~~Música lo-fi generada~~ (hecho)
 6. ~~Barra de comandos `:`~~ (hecho)
-7. Ritmo (meta, sigue y pausa, resumen del día, guardado local)
+7. ~~Ritmo (meta, sigue y pausa, resumen del día, guardado local)~~ (hecho: modo enfoque)
 8. Sueños e invitaciones a jugar

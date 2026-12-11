@@ -83,6 +83,7 @@ pub fn words(en: &'static str) -> &'static str {
         "whoa" => tr(en, "uy"),
         "*wish*" => tr(en, "*deseo*"),
         "goodnight" => tr(en, "buenas noches"),
+        "done!" => tr(en, "¡listo!"),
         other => other,
     }
 }
