@@ -9,6 +9,7 @@ use ratatui::widgets::{Block, BorderType, Widget};
 use super::canvas::PixelCanvas;
 use super::eyes::{self, Face};
 use super::palette::{EYE, FAINT, TEXT};
+use crate::lang::tr;
 use crate::menu::Menu;
 use crate::mimo::Mimo;
 
@@ -95,7 +96,10 @@ pub fn draw(buf: &mut Buffer, stage: Rect, menu: &Menu, mimo: &Mimo) {
 
         let (name, blurb) = match card {
             Some(kind) => (kind.name(), kind.blurb()),
-            None => ("mimo picks", "let it choose for you"),
+            None => (
+                tr("mimo picks", "mimo elige"),
+                tr("let it choose for you", "que elija por ti"),
+            ),
         };
         let name_style = if selected {
             Style::new().fg(EYE.color()).add_modifier(Modifier::BOLD)

@@ -11,6 +11,7 @@ use ratatui::layout::Rect;
 use super::{World, centered_text};
 use crate::anim::{chance, random};
 use crate::events::Pointer;
+use crate::lang::tr;
 use crate::mimo::{Expression, Mimo};
 use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
@@ -391,13 +392,21 @@ impl Runner {
 
     pub fn draw_text(&self, buf: &mut Buffer, stage: Rect) {
         let header = format!(
-            "{:05}  ·  best {:05}",
-            self.distance as u32, self.best as u32
+            "{:05}  ·  {} {:05}",
+            self.distance as u32,
+            tr("best", "récord"),
+            self.best as u32
         );
         centered_text(buf, stage, stage.y, &header, TEXT.color());
         let message = match self.phase {
-            Phase::Ready => "space to run  ·  jump the cables, duck the bugs",
-            Phase::Over(t) if t > 0.6 => "ouch!  space to run again",
+            Phase::Ready => tr(
+                "space to run  ·  jump the cables, duck the bugs",
+                "espacio para correr  ·  salta cables, esquiva bichos",
+            ),
+            Phase::Over(t) if t > 0.6 => tr(
+                "ouch!  space to run again",
+                "¡auch!  espacio para correr otra vez",
+            ),
             _ => "",
         };
         centered_text(

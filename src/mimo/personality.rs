@@ -19,10 +19,10 @@ pub enum State {
 impl State {
     pub fn label(self) -> &'static str {
         match self {
-            State::Awake => "awake",
-            State::Bored => "bored",
-            State::Drowsy => "drowsy",
-            State::Asleep => "asleep",
+            State::Awake => crate::lang::tr("awake", "despierto"),
+            State::Bored => crate::lang::tr("bored", "aburrido"),
+            State::Drowsy => crate::lang::tr("drowsy", "adormilado"),
+            State::Asleep => crate::lang::tr("asleep", "dormido"),
         }
     }
 
@@ -215,7 +215,7 @@ impl Personality {
     /// A short word for the status line.
     pub fn mood(&self, mimo: &Mimo) -> &'static str {
         match self.state {
-            State::Asleep => "asleep",
+            State::Asleep => crate::lang::tr("asleep", "dormido"),
             _ if self.reacting() => mimo.expression().label(),
             state => state.label(),
         }

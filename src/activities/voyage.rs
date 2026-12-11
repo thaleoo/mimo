@@ -5,6 +5,7 @@
 
 use super::World;
 use crate::anim::random;
+use crate::lang::tr;
 use crate::mimo::{Expression, Mimo};
 use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
@@ -42,12 +43,12 @@ impl Place {
 
     fn label(self) -> &'static str {
         match self {
-            Place::Giant => "ringed giant",
-            Place::Inhabited => "a world with lights",
-            Place::Galaxy => "spiral galaxy",
-            Place::Nebula => "nebula",
-            Place::BlackHole => "black hole",
-            Place::YoungStar => "young star",
+            Place::Giant => tr("ringed giant", "gigante con anillos"),
+            Place::Inhabited => tr("a world with lights", "un mundo con luces"),
+            Place::Galaxy => tr("spiral galaxy", "galaxia espiral"),
+            Place::Nebula => tr("nebula", "nebulosa"),
+            Place::BlackHole => tr("black hole", "agujero negro"),
+            Place::YoungStar => tr("young star", "estrella joven"),
         }
     }
 
@@ -144,8 +145,13 @@ impl Default for Voyage {
 impl Voyage {
     pub fn status(&self) -> String {
         match self.phase {
-            Phase::Warp(_) => "voyage · hyperspace".to_string(),
-            Phase::Visit { .. } => format!("voyage · {} {}", self.place.label(), self.name),
+            Phase::Warp(_) => tr("voyage · hyperspace", "viaje · hiperespacio").to_string(),
+            Phase::Visit { .. } => format!(
+                "{} · {} {}",
+                tr("voyage", "viaje"),
+                self.place.label(),
+                self.name
+            ),
         }
     }
 

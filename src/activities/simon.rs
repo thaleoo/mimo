@@ -8,6 +8,7 @@ use ratatui::style::{Modifier, Style};
 
 use super::{World, centered_text};
 use crate::events::Pointer;
+use crate::lang::tr;
 use crate::mimo::{Expression, Mimo};
 use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
@@ -253,17 +254,28 @@ impl Simon {
     pub fn draw_text(&self, buf: &mut Buffer, stage: Rect) {
         let round = self.sequence.len();
         let header = match self.phase {
-            Phase::Over => format!("round {round}  ·  best {}", self.best),
-            _ => format!("round {round}"),
+            Phase::Over => format!(
+                "{} {round}  ·  {} {}",
+                tr("round", "ronda"),
+                tr("best", "récord"),
+                self.best
+            ),
+            _ => format!("{} {round}", tr("round", "ronda")),
         };
         centered_text(buf, stage, stage.y, &header, TEXT.color());
 
         draw_arrows(buf, stage, 0.2, self.shown());
 
         let message = match self.phase {
-            Phase::Intro(_) => Some("watch mimo's eyes, then repeat with the arrows"),
-            Phase::Listen { .. } => Some("your turn"),
-            Phase::Over => Some("missed!  enter to play again"),
+            Phase::Intro(_) => Some(tr(
+                "watch mimo's eyes, then repeat with the arrows",
+                "mira los ojos de mimo y repite con las flechas",
+            )),
+            Phase::Listen { .. } => Some(tr("your turn", "tu turno")),
+            Phase::Over => Some(tr(
+                "missed!  enter to play again",
+                "¡fallaste!  enter para jugar otra vez",
+            )),
             _ => None,
         };
         if let Some(message) = message {

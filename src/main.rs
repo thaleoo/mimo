@@ -7,6 +7,7 @@ mod bar;
 mod command;
 mod events;
 mod home;
+mod lang;
 mod menu;
 mod mimo;
 mod options;

@@ -85,14 +85,14 @@ impl Expression {
 
     pub fn label(self) -> &'static str {
         match self {
-            Expression::Neutral => "calm",
-            Expression::Happy => "happy",
-            Expression::Curious => "curious",
-            Expression::Sleepy => "sleepy",
-            Expression::Surprised => "surprised",
-            Expression::Confused => "confused",
-            Expression::Excited => "excited",
-            Expression::Mischievous => "mischievous",
+            Expression::Neutral => crate::lang::tr("calm", "tranquilo"),
+            Expression::Happy => crate::lang::tr("happy", "feliz"),
+            Expression::Curious => crate::lang::tr("curious", "curioso"),
+            Expression::Sleepy => crate::lang::tr("sleepy", "con sueño"),
+            Expression::Surprised => crate::lang::tr("surprised", "sorprendido"),
+            Expression::Confused => crate::lang::tr("confused", "confundido"),
+            Expression::Excited => crate::lang::tr("excited", "emocionado"),
+            Expression::Mischievous => crate::lang::tr("mischievous", "pícaro"),
         }
     }
 

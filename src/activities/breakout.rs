@@ -8,6 +8,7 @@ use ratatui::layout::Rect;
 use super::slide::Slide;
 use super::{World, centered_text};
 use crate::events::Pointer;
+use crate::lang::tr;
 use crate::mimo::{Expression, LEFT, Mimo, RIGHT};
 use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
@@ -347,18 +348,25 @@ impl Breakout {
             .map(|i| if i < self.lives { '●' } else { '○' })
             .collect();
         let header = format!(
-            "{hearts}   level {}  ·  score {}  ·  best {}",
+            "{hearts}   {} {}  ·  {} {}  ·  {} {}",
+            tr("level", "nivel"),
             self.level,
+            tr("score", "puntos"),
             self.score,
+            tr("best", "récord"),
             self.best.max(self.score)
         );
         centered_text(buf, stage, stage.y, &header, TEXT.color());
         let message = match self.phase {
-            Phase::Aim if self.score == 0 && self.level == 1 => {
-                "space to launch  ·  ←→ or the mouse to move"
-            }
-            Phase::Aim => "space to launch",
-            Phase::Over => "game over  ·  space to play again",
+            Phase::Aim if self.score == 0 && self.level == 1 => tr(
+                "space to launch  ·  ←→ or the mouse to move",
+                "espacio para lanzar  ·  ←→ o el mouse para mover",
+            ),
+            Phase::Aim => tr("space to launch", "espacio para lanzar"),
+            Phase::Over => tr(
+                "game over  ·  space to play again",
+                "fin del juego  ·  espacio para jugar otra vez",
+            ),
             Phase::Play => "",
         };
         centered_text(

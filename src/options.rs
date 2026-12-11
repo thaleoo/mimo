@@ -2,6 +2,7 @@
 
 use ratatui::crossterm::event::KeyCode;
 
+use crate::lang::tr;
 use crate::settings::{MAX_VOLUME, Settings};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,10 +14,11 @@ pub enum Row {
     Effects,
     Music,
     MusicVolume,
+    Language,
 }
 
 impl Row {
-    pub const ALL: [Row; 7] = [
+    pub const ALL: [Row; 8] = [
         Row::Sound,
         Row::Volume,
         Row::Voice,
@@ -24,23 +26,25 @@ impl Row {
         Row::Effects,
         Row::Music,
         Row::MusicVolume,
+        Row::Language,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Row::Sound => "sound",
-            Row::Volume => "volume",
-            Row::Voice => "mimo's voice",
-            Row::Clicks => "clicks",
-            Row::Effects => "game sounds",
-            Row::Music => "lo-fi music",
-            Row::MusicVolume => "music volume",
+            Row::Sound => tr("sound", "sonido"),
+            Row::Volume => tr("volume", "volumen"),
+            Row::Voice => tr("mimo's voice", "voz de mimo"),
+            Row::Clicks => tr("clicks", "clics"),
+            Row::Effects => tr("game sounds", "sonidos de juego"),
+            Row::Music => tr("lo-fi music", "música lo-fi"),
+            Row::MusicVolume => tr("music volume", "volumen música"),
+            Row::Language => tr("language", "idioma"),
         }
     }
 
     /// Rows that only matter while sound is on.
     pub fn needs_sound(self) -> bool {
-        self != Row::Sound
+        !matches!(self, Row::Sound | Row::Language)
     }
 
     /// Whether the row is a slider rather than a switch.
@@ -94,6 +98,7 @@ impl Options {
             Row::Clicks => flip(&mut settings.clicks),
             Row::Effects => flip(&mut settings.effects),
             Row::Music => flip(&mut settings.music),
+            Row::Language => settings.lang = settings.lang.other(),
             Row::Volume => slide(&mut settings.volume, step),
             Row::MusicVolume => slide(&mut settings.music_volume, step),
         }
@@ -148,7 +153,9 @@ mod tests {
 
         options.on_key(KeyCode::Up, &mut settings);
         options.on_key(KeyCode::Up, &mut settings);
-        assert_eq!(options.row(), Row::MusicVolume, "wraps around");
+        assert_eq!(options.row(), Row::Language, "wraps around");
+        assert!(options.on_key(KeyCode::Enter, &mut settings));
+        assert_eq!(settings.lang, crate::lang::Lang::Es);
     }
 
     #[test]

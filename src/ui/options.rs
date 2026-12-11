@@ -8,13 +8,21 @@ use ratatui::style::{Modifier, Style};
 use super::canvas::PixelCanvas;
 use super::eyes::{self, Face};
 use super::palette::{DIM, EYE, FAINT, TEXT};
+use crate::lang::tr;
 use crate::mimo::Mimo;
 use crate::options::{Options, Row};
 use crate::settings::{MAX_VOLUME, Settings};
 
-const WIDTH: u16 = 36;
-/// Where the value column starts inside a row.
-const VALUE_AT: u16 = 16;
+const WIDTH: u16 = 40;
+/// Where values start: after the longest label (in the language in use).
+fn value_at() -> u16 {
+    let longest = Row::ALL
+        .iter()
+        .map(|r| r.label().chars().count())
+        .max()
+        .unwrap_or(0);
+    longest as u16 + 4
+}
 
 pub struct OptionsLayout {
     pub face: Rect,
@@ -55,7 +63,7 @@ impl OptionsLayout {
     /// Where along a slider's bar a column falls, 0..1, if it is on it.
     pub fn slider_at(&self, index: usize, column: u16) -> Option<f32> {
         let row = self.rows.get(index)?;
-        let start = row.x + VALUE_AT;
+        let start = row.x + value_at();
         let width = MAX_VOLUME as u16;
         (column + 1 >= start && column <= start + width)
             .then(|| (column as f32 + 1.0 - start as f32) / width as f32)
@@ -102,7 +110,7 @@ pub fn draw(
             rect.x + 2,
             rect.y,
             row.label(),
-            (VALUE_AT - 2) as usize,
+            (value_at() - 2) as usize,
             style,
         );
 
@@ -114,18 +122,25 @@ pub fn draw(
             Row::Voice => switch(settings.voice),
             Row::Clicks => switch(settings.clicks),
             Row::Effects => switch(settings.effects),
+            Row::Language => format!("‹ {} ›", settings.lang.name()),
         };
-        let room = rect.width.saturating_sub(VALUE_AT) as usize;
+        let room = rect.width.saturating_sub(value_at()) as usize;
         if room > 0 {
-            buf.set_stringn(rect.x + VALUE_AT, rect.y, value, room, style);
+            buf.set_stringn(rect.x + value_at(), rect.y, value, room, style);
         }
     }
 
     if let Some(note) = layout.note {
         let text = if audio {
-            "←→ change · saved for next time"
+            tr(
+                "←→ change · saved for next time",
+                "←→ cambiar · se guarda para la próxima",
+            )
         } else {
-            "no sound device found: settings are kept for later"
+            tr(
+                "no sound device found: settings are kept for later",
+                "no hay dispositivo de sonido: los ajustes se guardan igual",
+            )
         };
         let width = (text.chars().count() as u16).min(note.width);
         let x = note.x + (note.width - width) / 2;
@@ -147,8 +162,8 @@ fn slider(level: u8) -> String {
 
 fn switch(on: bool) -> String {
     if on {
-        "● on".into()
+        tr("● on", "● sí").into()
     } else {
-        "○ off".into()
+        tr("○ off", "○ no").into()
     }
 }

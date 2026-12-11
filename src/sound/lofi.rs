@@ -51,6 +51,8 @@ pub enum Lead {
 
 pub struct Track {
     pub name: &'static str,
+    /// The name in Spanish.
+    pub nombre: &'static str,
     bpm: (f32, f32),
     swing: f32,
     keys: Keys,
@@ -70,6 +72,7 @@ pub struct Track {
 pub const TRACKS: [Track; 7] = [
     Track {
         name: "late bus",
+        nombre: "bus de medianoche",
         bpm: (74.0, 80.0),
         swing: 0.6,
         keys: Keys::Rhodes,
@@ -83,6 +86,7 @@ pub const TRACKS: [Track; 7] = [
     },
     Track {
         name: "rainy window",
+        nombre: "ventana con lluvia",
         bpm: (62.0, 68.0),
         swing: 0.56,
         keys: Keys::Felt,
@@ -96,6 +100,7 @@ pub const TRACKS: [Track; 7] = [
     },
     Track {
         name: "sunday pancakes",
+        nombre: "pancakes de domingo",
         bpm: (82.0, 88.0),
         swing: 0.62,
         keys: Keys::Vibes,
@@ -109,6 +114,7 @@ pub const TRACKS: [Track; 7] = [
     },
     Track {
         name: "night shift",
+        nombre: "turno de noche",
         bpm: (66.0, 72.0),
         swing: 0.58,
         keys: Keys::Rhodes,
@@ -122,6 +128,7 @@ pub const TRACKS: [Track; 7] = [
     },
     Track {
         name: "paper planes",
+        nombre: "aviones de papel",
         bpm: (72.0, 78.0),
         swing: 0.58,
         keys: Keys::Felt,
@@ -135,6 +142,7 @@ pub const TRACKS: [Track; 7] = [
     },
     Track {
         name: "cassette dreams",
+        nombre: "sueños de casete",
         bpm: (68.0, 74.0),
         swing: 0.6,
         keys: Keys::Vibes,
@@ -148,6 +156,7 @@ pub const TRACKS: [Track; 7] = [
     },
     Track {
         name: "tea and moss",
+        nombre: "té y musgo",
         bpm: (64.0, 70.0),
         swing: 0.57,
         keys: Keys::Rhodes,
@@ -161,11 +170,9 @@ pub const TRACKS: [Track; 7] = [
     },
 ];
 
-/// The name of the track playing now, if any.
-pub fn now_playing() -> Option<&'static str> {
-    TRACKS
-        .get(NOW_PLAYING.load(Ordering::Relaxed))
-        .map(|track| track.name)
+/// The track playing now, if any.
+pub fn now_playing() -> Option<&'static Track> {
+    TRACKS.get(NOW_PLAYING.load(Ordering::Relaxed))
 }
 
 fn midi_to_hz(note: i32) -> f32 {
@@ -725,7 +732,7 @@ mod tests {
     #[test]
     fn every_track_has_a_name_and_sensible_tempo() {
         for track in &TRACKS {
-            assert!(!track.name.is_empty());
+            assert!(!track.name.is_empty() && !track.nombre.is_empty());
             assert!(track.bpm.0 >= 55.0 && track.bpm.1 <= 95.0 && track.bpm.0 <= track.bpm.1);
             assert!((0.5..0.7).contains(&track.swing));
             assert!(!track.progressions.is_empty());

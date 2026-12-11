@@ -24,6 +24,7 @@ use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Rect;
 
 use crate::events::Pointer;
+use crate::lang::tr;
 use crate::mimo::Mimo;
 use crate::mimo::personality::Personality;
 use crate::ui::canvas::PixelCanvas;
@@ -53,8 +54,8 @@ pub enum Hall {
 impl Hall {
     pub fn label(self) -> &'static str {
         match self {
-            Hall::Screensavers => "screensavers",
-            Hall::Games => "games",
+            Hall::Screensavers => tr("screensavers", "salvapantallas"),
+            Hall::Games => tr("games", "juegos"),
         }
     }
 
@@ -144,39 +145,45 @@ impl Kind {
 
     pub fn name(self) -> &'static str {
         match self {
-            Kind::Fireflies => "fireflies",
-            Kind::Aquarium => "aquarium",
-            Kind::Night => "night sky",
-            Kind::Rain => "rain",
-            Kind::Snow => "snow",
-            Kind::Voyage => "voyage",
+            Kind::Fireflies => tr("fireflies", "luciérnagas"),
+            Kind::Aquarium => tr("aquarium", "pecera"),
+            Kind::Night => tr("night sky", "cielo nocturno"),
+            Kind::Rain => tr("rain", "lluvia"),
+            Kind::Snow => tr("snow", "nieve"),
+            Kind::Voyage => tr("voyage", "viaje"),
             Kind::Dvd => "dvd",
-            Kind::Simon => "follow the eyes",
-            Kind::Shells => "shell game",
-            Kind::Stare => "staring contest",
-            Kind::Breakout => "breakout",
-            Kind::Catch => "catch",
-            Kind::Runner => "runner",
-            Kind::Pong => "eye pong",
+            Kind::Simon => tr("follow the eyes", "sigue los ojos"),
+            Kind::Shells => tr("shell game", "trile"),
+            Kind::Stare => tr("staring contest", "concurso de miradas"),
+            Kind::Breakout => tr("breakout", "ladrillos"),
+            Kind::Catch => tr("catch", "atrapar"),
+            Kind::Runner => tr("runner", "corredor"),
+            Kind::Pong => tr("eye pong", "pong de ojos"),
         }
     }
 
     pub fn blurb(self) -> &'static str {
         match self {
-            Kind::Fireflies => "drift and glow",
-            Kind::Aquarium => "fish, bubbles, snacks",
-            Kind::Night => "make a wish",
-            Kind::Rain => "listen, and mind the thunder",
-            Kind::Snow => "it piles up on its eyes",
-            Kind::Voyage => "planets, galaxies, someone",
-            Kind::Dvd => "bounce into a corner",
-            Kind::Simon => "repeat where it looks",
-            Kind::Shells => "find the ball. trust it?",
-            Kind::Stare => "don't blink first",
-            Kind::Breakout => "its face is the paddle",
-            Kind::Catch => "stars yes, rocks no",
-            Kind::Runner => "jump the cables, duck the bugs",
-            Kind::Pong => "you against mimo",
+            Kind::Fireflies => tr("drift and glow", "flotan y brillan"),
+            Kind::Aquarium => tr("fish, bubbles, snacks", "peces, burbujas, comida"),
+            Kind::Night => tr("make a wish", "pide un deseo"),
+            Kind::Rain => tr(
+                "listen, and mind the thunder",
+                "escucha, y ojo con el trueno",
+            ),
+            Kind::Snow => tr("it piles up on its eyes", "se le acumula en los ojos"),
+            Kind::Voyage => tr("planets, galaxies, someone", "planetas, galaxias, alguien"),
+            Kind::Dvd => tr("bounce into a corner", "rebota hasta una esquina"),
+            Kind::Simon => tr("repeat where it looks", "repite adónde mira"),
+            Kind::Shells => tr("find the ball. trust it?", "encuentra la bola. ¿le crees?"),
+            Kind::Stare => tr("don't blink first", "no parpadees primero"),
+            Kind::Breakout => tr("its face is the paddle", "su cara es la paleta"),
+            Kind::Catch => tr("stars yes, rocks no", "estrellas sí, rocas no"),
+            Kind::Runner => tr(
+                "jump the cables, duck the bugs",
+                "salta cables, esquiva bichos",
+            ),
+            Kind::Pong => tr("you against mimo", "tú contra mimo"),
         }
     }
 }
@@ -354,30 +361,58 @@ impl Activity {
         match self {
             Activity::Dvd(a) => match a.corners() {
                 0 => "dvd".to_string(),
-                1 => "dvd · 1 corner".to_string(),
-                n => format!("dvd · {n} corners"),
+                1 => tr("dvd · 1 corner", "dvd · 1 esquina").to_string(),
+                n => format!("dvd · {n} {}", tr("corners", "esquinas")),
             },
             Activity::Voyage(a) => a.status(),
             other => other.kind().name().to_string(),
         }
     }
 
-    pub fn hints(&self) -> &'static [(&'static str, &'static str)] {
+    pub fn hints(&self) -> Vec<(&'static str, &'static str)> {
         match self {
             Activity::Fireflies(_)
             | Activity::Night(_)
             | Activity::Rain(_)
             | Activity::Snow(_)
-            | Activity::Dvd(_) => &[("←→", "next")],
-            Activity::Aquarium(_) => &[("space", "feed"), ("←→", "next")],
-            Activity::Voyage(_) => &[("space", "fly on"), ("←→", "next")],
-            Activity::Simon(_) => &[("←→↑↓", "repeat"), ("enter", "again")],
-            Activity::Shells(_) => &[("←→", "choose"), ("enter", "lift")],
-            Activity::Stare(_) => &[("space", "start"), ("any key", "blink")],
-            Activity::Breakout(_) => &[("←→", "move"), ("space", "launch")],
-            Activity::Catch(_) => &[("←→", "move"), ("space", "start")],
-            Activity::Runner(_) => &[("space", "jump"), ("↓", "duck")],
-            Activity::Pong(_) => &[("↑↓", "move"), ("r", "restart"), ("p", "pause")],
+            | Activity::Dvd(_) => vec![("←→", tr("next", "siguiente"))],
+            Activity::Aquarium(_) => vec![
+                (tr("space", "espacio"), tr("feed", "alimentar")),
+                ("←→", tr("next", "siguiente")),
+            ],
+            Activity::Voyage(_) => vec![
+                (tr("space", "espacio"), tr("fly on", "seguir")),
+                ("←→", tr("next", "siguiente")),
+            ],
+            Activity::Simon(_) => vec![
+                ("←→↑↓", tr("repeat", "repetir")),
+                ("enter", tr("again", "otra vez")),
+            ],
+            Activity::Shells(_) => vec![
+                ("←→", tr("choose", "elegir")),
+                ("enter", tr("lift", "levantar")),
+            ],
+            Activity::Stare(_) => vec![
+                (tr("space", "espacio"), tr("start", "empezar")),
+                (tr("any key", "cualquier tecla"), tr("blink", "parpadear")),
+            ],
+            Activity::Breakout(_) => vec![
+                ("←→", tr("move", "mover")),
+                (tr("space", "espacio"), tr("launch", "lanzar")),
+            ],
+            Activity::Catch(_) => vec![
+                ("←→", tr("move", "mover")),
+                (tr("space", "espacio"), tr("start", "empezar")),
+            ],
+            Activity::Runner(_) => vec![
+                (tr("space", "espacio"), tr("jump", "saltar")),
+                ("↓", tr("duck", "agacharse")),
+            ],
+            Activity::Pong(_) => vec![
+                ("↑↓", tr("move", "mover")),
+                ("r", tr("restart", "reiniciar")),
+                ("p", tr("pause", "pausa")),
+            ],
         }
     }
 }

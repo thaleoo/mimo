@@ -19,7 +19,8 @@ Best in a terminal with truecolor (it falls back to 256 colors when
   Calm things MIMO also starts on its own when you leave it alone (at night
   it prefers the sky).
 - **Settings** (`4`): sound on or off, volume, which sounds play (MIMO's
-  voice, clicks, game sounds) and lo-fi music. Saved in
+  voice, clicks, game sounds), lo-fi music, and the language (English or
+  Spanish; the first time it follows your system's `$LANG`). Saved in
   `~/.config/mimo/settings`.
 - **Games** (`3`): follow the eyes, shell game, staring contest, runner,
   breakout, catch, eye pong. Pick one, or let MIMO pick.
@@ -64,7 +65,8 @@ Press `:` anywhere and a line opens at the bottom. Type and press enter:
 - `music`, `music off`, `next`, `volume 7`, `mute`, `unmute`
 - `sleep`, `wake`, `pet`, `hello`, `love`, `help`, `quit`
 
-`tab` (or `→`) completes, `↑`/`↓` bring back earlier lines, `esc` closes it,
+Commands work in Spanish too (`juegos`, `jugar pecera`, `música no`,
+`volumen 4`…). `tab` (or `→`) completes, `↑`/`↓` bring back earlier lines, `esc` closes it,
 and an empty bar slips away by itself after a few seconds. MIMO watches
 the cursor while you type: curious while it could become something, puzzled
 when it can't, happy when you write its name. Games wait while you type.

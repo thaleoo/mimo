@@ -9,6 +9,7 @@ use ratatui::layout::Rect;
 use super::{World, centered_text};
 use crate::anim::{chance, random};
 use crate::events::Pointer;
+use crate::lang::tr;
 use crate::mimo::{Expression, Mimo};
 use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
@@ -329,8 +330,13 @@ impl Shells {
 
     pub fn draw_text(&self, buf: &mut Buffer, stage: Rect) {
         let header = format!(
-            "round {}  ·  streak {}  ·  best {}",
-            self.round, self.streak, self.best
+            "{} {}  ·  {} {}  ·  {} {}",
+            tr("round", "ronda"),
+            self.round,
+            tr("streak", "racha"),
+            self.streak,
+            tr("best", "récord"),
+            self.best
         );
         centered_text(buf, stage, stage.y, &header, TEXT.color());
 
@@ -349,11 +355,16 @@ impl Shells {
             }
         }
         let message = match self.phase {
-            Phase::Reveal(_) => "watch the ball",
+            Phase::Reveal(_) => tr("watch the ball", "mira la bola"),
             Phase::Shuffle { .. } => "",
-            Phase::Guess(_) => "where is it?  ←→ and enter  ·  does mimo look honest?",
-            Phase::Result { picked, .. } if picked == self.ball => "found it!",
-            Phase::Result { .. } => "nope",
+            Phase::Guess(_) => tr(
+                "where is it?  ←→ and enter  ·  does mimo look honest?",
+                "¿dónde está?  ←→ y enter  ·  ¿mimo parece honesto?",
+            ),
+            Phase::Result { picked, .. } if picked == self.ball => {
+                tr("found it!", "¡la encontraste!")
+            }
+            Phase::Result { .. } => tr("nope", "nop"),
         };
         centered_text(
             buf,

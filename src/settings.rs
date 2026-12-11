@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use crate::lang::Lang;
 use crate::sound::Mix;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,6 +18,7 @@ pub struct Settings {
     pub music: bool,
     /// 0..=10.
     pub music_volume: u8,
+    pub lang: Lang,
 }
 
 impl Default for Settings {
@@ -29,6 +31,7 @@ impl Default for Settings {
             effects: true,
             music: false,
             music_volume: 5,
+            lang: Lang::En,
         }
     }
 }
@@ -66,11 +69,15 @@ impl Settings {
     }
 
     /// Reads the settings file; anything missing or odd keeps its default.
+    /// The language, until chosen, follows the system's.
     pub fn load() -> Settings {
-        Settings::path()
-            .and_then(|path| std::fs::read_to_string(path).ok())
-            .map(|text| Settings::parse(&text))
-            .unwrap_or_default()
+        let text = Settings::path().and_then(|path| std::fs::read_to_string(path).ok());
+        let mut settings = text.as_deref().map(Settings::parse).unwrap_or_default();
+        let chosen = text.is_some_and(|t| t.lines().any(|l| l.trim_start().starts_with("lang")));
+        if !chosen {
+            settings.lang = Lang::from_env();
+        }
+        settings
     }
 
     /// Writes the settings file. Failing to save is not worth bothering
@@ -102,6 +109,11 @@ impl Settings {
                 ("clicks", Some(on)) => settings.clicks = on,
                 ("effects", Some(on)) => settings.effects = on,
                 ("music", Some(on)) => settings.music = on,
+                ("lang", _) => {
+                    if let Some(lang) = Lang::from_code(value) {
+                        settings.lang = lang;
+                    }
+                }
                 ("music_volume", _) => {
                     if let Ok(volume) = value.parse::<u8>() {
                         settings.music_volume = volume.min(MAX_VOLUME);
@@ -121,7 +133,7 @@ impl Settings {
     fn to_text(self) -> String {
         let flag = |on: bool| if on { "on" } else { "off" };
         format!(
-            "# mimo settings\nsound = {}\nvolume = {}\nvoice = {}\nclicks = {}\neffects = {}\nmusic = {}\nmusic_volume = {}\n",
+            "# mimo settings\nsound = {}\nvolume = {}\nvoice = {}\nclicks = {}\neffects = {}\nmusic = {}\nmusic_volume = {}\nlang = {}\n",
             flag(self.sound),
             self.volume,
             flag(self.voice),
@@ -129,6 +141,7 @@ impl Settings {
             flag(self.effects),
             flag(self.music),
             self.music_volume,
+            self.lang.code(),
         )
     }
 }
@@ -147,6 +160,7 @@ mod tests {
             effects: false,
             music: true,
             music_volume: 8,
+            lang: Lang::Es,
         };
         assert_eq!(Settings::parse(&settings.to_text()), settings);
     }

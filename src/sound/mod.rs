@@ -94,9 +94,9 @@ pub fn next_track() {
     }
 }
 
-/// The lo-fi track playing now, if any.
-pub fn now_playing() -> Option<&'static str> {
-    lofi::now_playing()
+/// The lo-fi track playing now, if any, as (English, Spanish) names.
+pub fn now_playing() -> Option<(&'static str, &'static str)> {
+    lofi::now_playing().map(|track| (track.name, track.nombre))
 }
 
 /// Beats played by the music so far (MIMO nods along).

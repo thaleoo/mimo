@@ -2,6 +2,7 @@
 //! Pure logic; `App` carries the commands out.
 
 use crate::activities::{Hall, Kind};
+use crate::lang::{Lang, current, tr};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -26,48 +27,97 @@ pub enum Command {
     Quit,
 }
 
-/// The words the bar knows, for completion, in the order they are offered.
-const WORDS: &[&str] = &[
-    "help",
-    "home",
-    "games",
-    "screensavers",
-    "settings",
-    "play",
-    "random",
-    "music",
-    "next",
-    "volume",
-    "mute",
-    "unmute",
-    "sleep",
-    "wake",
-    "pet",
-    "hello",
-    "love",
-    "quit",
+/// The words the bar knows, in English and Spanish, in the order they
+/// are offered when completing.
+const WORDS: &[(&str, &str)] = &[
+    ("help", "ayuda"),
+    ("home", "inicio"),
+    ("games", "juegos"),
+    ("screensavers", "salvapantallas"),
+    ("settings", "ajustes"),
+    ("play", "jugar"),
+    ("random", "azar"),
+    ("music", "música"),
+    ("next", "siguiente"),
+    ("volume", "volumen"),
+    ("mute", "silencio"),
+    ("unmute", "sonido"),
+    ("sleep", "dormir"),
+    ("wake", "despierta"),
+    ("pet", "acariciar"),
+    ("hello", "hola"),
+    ("love", "amor"),
+    ("quit", "salir"),
 ];
 
-/// Names for each activity: the first is the one offered when completing.
+/// Spanish (and a few other) words, read as their English command.
+fn canonical(word: &str) -> &str {
+    match word {
+        "ayuda" => "help",
+        "inicio" | "casa" => "home",
+        "juegos" | "juego" => "games",
+        "salvapantallas" => "screensavers",
+        "ajustes" | "configuración" | "configuracion" => "settings",
+        "jugar" => "play",
+        "azar" | "sorpresa" => "random",
+        "música" | "musica" => "music",
+        "siguiente" | "saltar" => "next",
+        "volumen" => "volume",
+        "silencio" | "calla" => "mute",
+        "sonido" => "sound",
+        "dormir" | "duerme" | "siesta" => "sleep",
+        "despierta" | "despertar" => "wake",
+        "acariciar" | "mimar" => "pet",
+        "hola" => "hello",
+        "amor" => "love",
+        "salir" | "chao" | "adiós" | "adios" => "quit",
+        "sí" | "si" | "encender" => "on",
+        "apagar" | "no" => "off",
+        other => other,
+    }
+}
+
+/// Names for each activity: English first, then Spanish and nicknames.
 const KINDS: &[(Kind, &[&str])] = &[
-    (Kind::Fireflies, &["fireflies"]),
-    (Kind::Aquarium, &["aquarium", "fish"]),
-    (Kind::Night, &["night", "sky", "stars"]),
-    (Kind::Rain, &["rain"]),
-    (Kind::Snow, &["snow"]),
-    (Kind::Voyage, &["voyage", "space", "universe"]),
+    (
+        Kind::Fireflies,
+        &["fireflies", "luciérnagas", "luciernagas"],
+    ),
+    (
+        Kind::Aquarium,
+        &["aquarium", "fish", "pecera", "peces", "acuario"],
+    ),
+    (
+        Kind::Night,
+        &["night", "sky", "stars", "noche", "cielo", "estrellas"],
+    ),
+    (Kind::Rain, &["rain", "lluvia"]),
+    (Kind::Snow, &["snow", "nieve"]),
+    (
+        Kind::Voyage,
+        &[
+            "voyage", "space", "universe", "viaje", "espacio", "universo",
+        ],
+    ),
     (Kind::Dvd, &["dvd"]),
-    (Kind::Simon, &["simon", "follow"]),
-    (Kind::Shells, &["shells", "shell"]),
-    (Kind::Stare, &["stare", "staring"]),
-    (Kind::Runner, &["runner", "run"]),
-    (Kind::Breakout, &["breakout", "bricks"]),
-    (Kind::Catch, &["catch"]),
+    (Kind::Simon, &["simon", "follow", "sigue", "ojos"]),
+    (Kind::Shells, &["shells", "shell", "trile", "vasos"]),
+    (Kind::Stare, &["stare", "staring", "miradas"]),
+    (Kind::Runner, &["runner", "run", "corredor", "correr"]),
+    (Kind::Breakout, &["breakout", "bricks", "ladrillos"]),
+    (Kind::Catch, &["catch", "atrapar"]),
     (Kind::Pong, &["pong"]),
 ];
 
-pub const HELP: &str = "home · games · screensavers · settings · play <name> · random · \
-music · next · volume <0-10> · mute · sleep · pet · quit";
+/// The one-line help, in the language in use.
+pub fn help() -> &'static str {
+    tr(
+        "home · games · screensavers · settings · play <name> · random · \
+music · next · volume <0-10> · mute · sleep · pet · quit",
+        "inicio · juegos · salvapantallas · ajustes · jugar <nombre> · azar · \
+música · siguiente · volumen <0-10> · silencio · dormir · acariciar · salir",
+    )
+}
 
 fn kind_named(word: &str) -> Option<Kind> {
     KINDS
@@ -97,7 +147,7 @@ fn on_off(word: Option<&str>) -> Result<Option<bool>, ()> {
 /// are ignored. `None` if it means nothing to MIMO.
 pub fn parse(text: &str) -> Option<Command> {
     let text = text.trim().trim_start_matches(':').to_lowercase();
-    let words: Vec<&str> = text.split_whitespace().collect();
+    let words: Vec<&str> = text.split_whitespace().map(canonical).collect();
     let (&first, rest) = words.split_first()?;
     let arg = rest.first().copied();
     let alone = rest.is_empty();
@@ -163,19 +213,24 @@ pub fn complete(text: &str) -> Option<String> {
     if last.is_empty() {
         return None;
     }
-    let names: Vec<&str> = match head {
-        None => WORDS
-            .iter()
-            .copied()
-            .chain(KINDS.iter().map(|(_, names)| names[0]))
-            .collect(),
-        Some("play") => KINDS
-            .iter()
-            .map(|(_, names)| names[0])
-            .chain(["games", "screensavers"])
-            .collect(),
-        Some("random") => vec!["games", "screensavers"],
-        Some("music") | Some("sound") => vec!["on", "off"],
+    let (mine, other): (Vec<&str>, Vec<&str>) = match current() {
+        Lang::En => WORDS.iter().map(|w| (w.0, w.1)).unzip(),
+        Lang::Es => WORDS.iter().map(|w| (w.1, w.0)).unzip(),
+    };
+    let kinds = KINDS.iter().flat_map(|(_, names)| names.iter().copied());
+    let halls = match current() {
+        Lang::En => ["games", "screensavers"],
+        Lang::Es => ["juegos", "salvapantallas"],
+    };
+    let switches = match current() {
+        Lang::En => ["on", "off"],
+        Lang::Es => ["sí", "no"],
+    };
+    let names: Vec<&str> = match head.map(canonical) {
+        None => mine.into_iter().chain(other).chain(kinds).collect(),
+        Some("play") => kinds.chain(halls).collect(),
+        Some("random") => halls.to_vec(),
+        Some("music") | Some("sound") => switches.to_vec(),
         Some(_) => return None,
     };
     let found = names.into_iter().find(|name| name.starts_with(last))?;
@@ -215,6 +270,17 @@ mod tests {
         assert_eq!(parse("mute"), Some(Command::Sound(false)));
         assert_eq!(parse("sound on"), Some(Command::Sound(true)));
         assert_eq!(parse("hola"), Some(Command::Hello));
+        assert_eq!(parse("jugar pecera"), Some(Command::Play(Kind::Aquarium)));
+        assert_eq!(parse("música no"), Some(Command::Music(Some(false))));
+        assert_eq!(parse("Volumen 4"), Some(Command::Volume(4)));
+        assert_eq!(
+            parse("azar juegos"),
+            Some(Command::Random(Some(Hall::Games)))
+        );
+        assert_eq!(
+            parse("salvapantallas"),
+            Some(Command::Open(Hall::Screensavers))
+        );
     }
 
     #[test]
@@ -243,6 +309,11 @@ mod tests {
         assert_eq!(complete("Bre").as_deref(), Some("breakout"));
         assert_eq!(complete("İ"), None, "no slicing through odd letters");
         assert_eq!(complete("games"), None, "already complete");
+        crate::lang::set(Lang::Es);
+        assert_eq!(complete("aj").as_deref(), Some("ajustes"));
+        assert_eq!(complete("música s").as_deref(), Some("música sí"));
+        assert_eq!(complete("jugar pec").as_deref(), Some("jugar pecera"));
+        crate::lang::set(Lang::En);
         assert_eq!(complete("zzz"), None);
         assert_eq!(complete(""), None);
         assert_eq!(complete("volume "), None);
@@ -250,13 +321,15 @@ mod tests {
 
     #[test]
     fn every_offered_word_parses() {
-        for word in WORDS {
-            let text = match *word {
-                "play" | "random" | "music" | "sleep" => word.to_string(),
-                "volume" => "volume 5".to_string(),
-                w => w.to_string(),
-            };
-            assert!(parse(&text).is_some(), "{text}");
+        for &(en, es) in WORDS {
+            for word in [en, es] {
+                let text = match canonical(word) {
+                    "volume" => format!("{word} 5"),
+                    "sound" => format!("{word} sí"),
+                    _ => word.to_string(),
+                };
+                assert!(parse(&text).is_some(), "{text}");
+            }
         }
         for (kind, names) in KINDS {
             for name in *names {

@@ -9,6 +9,7 @@ use crate::bar::{Bar, BarKey};
 use crate::command::{self, Command};
 use crate::events::{Input, Mouse, Pointer};
 use crate::home::Home;
+use crate::lang::{self, tr};
 use crate::menu::Menu;
 use crate::mimo::personality::{Personality, Wish};
 use crate::mimo::{Expression, Mimo};
@@ -53,7 +54,7 @@ pub struct App {
     /// The last music beat MIMO nodded to.
     beat: u32,
     /// The track playing, and seconds since it started.
-    track: Option<&'static str>,
+    track: Option<(&'static str, &'static str)>,
     track_shown: f32,
     /// The command bar, and a short line of feedback above the footer.
     pub bar: Bar,
@@ -84,6 +85,7 @@ impl Default for App {
 impl App {
     /// The app as you run it: with your saved settings, saving changes.
     pub fn with_settings(settings: Settings) -> App {
+        lang::set(settings.lang);
         App {
             settings,
             persist: true,
@@ -150,6 +152,7 @@ impl App {
 
     /// Applies a setting changed in the settings room, with a taste of it.
     fn settings_changed(&mut self, row: Row) {
+        lang::set(self.settings.lang);
         self.apply_settings();
         // A taste of what was just changed (the music speaks for itself).
         match row {
@@ -331,7 +334,7 @@ impl App {
         let Some(found) = command::parse(text) else {
             self.personality.feel(Expression::Confused, 1.6);
             self.personality.speak("mm", 1.2);
-            self.notify(format!("“{text}”? try help"), 3.0);
+            self.notify(format!("“{text}”? {}", tr("try help", "prueba ayuda")), 3.0);
             return;
         };
         sound::cue(Sfx::Choose);
@@ -350,15 +353,21 @@ impl App {
                 };
                 let kind = kinds[fastrand::usize(..kinds.len())];
                 self.play(kind, false);
-                self.notify(format!("mimo picks: {}", kind.name()), 2.5);
+                self.notify(
+                    format!("{}: {}", tr("mimo picks", "mimo elige"), kind.name()),
+                    2.5,
+                );
             }
             Command::Music(on) => {
                 self.settings.music = on.unwrap_or(!self.settings.music);
                 self.apply_settings();
                 let note = match (self.settings.music, self.settings.sound) {
-                    (true, false) => "♪ music on, but sound is off · try unmute",
-                    (true, true) => "♪ music on",
-                    (false, _) => "music off",
+                    (true, false) => tr(
+                        "♪ music on, but sound is off · try unmute",
+                        "♪ música encendida, pero el sonido está apagado · prueba sonido sí",
+                    ),
+                    (true, true) => tr("♪ music on", "♪ música encendida"),
+                    (false, _) => tr("music off", "música apagada"),
                 };
                 self.notify(note, 2.5);
                 self.personality.feel(Expression::Happy, 1.2);
@@ -366,23 +375,34 @@ impl App {
             Command::NextSong => {
                 if self.settings.sound && self.settings.music {
                     sound::next_track();
-                    self.notify("♪ next song", 2.0);
+                    self.notify(tr("♪ next song", "♪ siguiente canción"), 2.0);
                     self.personality.feel(Expression::Curious, 1.0);
                 } else {
-                    self.notify("no music playing · try music", 2.5);
+                    self.notify(
+                        tr(
+                            "no music playing · try music",
+                            "no suena música · prueba música",
+                        ),
+                        2.5,
+                    );
                 }
             }
             Command::Volume(level) => {
                 self.settings.volume = level;
                 self.apply_settings();
                 sound::cue(Sfx::Hi);
-                self.notify(format!("volume {level}"), 2.0);
+                self.notify(format!("{} {level}", tr("volume", "volumen")), 2.0);
             }
             Command::Sound(on) => {
                 self.settings.sound = on;
                 self.apply_settings();
                 sound::cue(Sfx::Hi);
-                self.notify(if on { "sound on" } else { "sound off" }, 2.0);
+                let note = if on {
+                    tr("sound on", "sonido encendido")
+                } else {
+                    tr("sound off", "sonido apagado")
+                };
+                self.notify(note, 2.0);
                 let feeling = if on {
                     Expression::Happy
                 } else {
@@ -393,7 +413,7 @@ impl App {
             Command::Sleep => {
                 self.go_home();
                 self.personality.doze_off();
-                self.notify("goodnight", 2.0);
+                self.notify(tr("goodnight", "buenas noches"), 2.0);
             }
             Command::Wake => {
                 self.personality.feel(Expression::Happy, 1.5);
@@ -415,7 +435,7 @@ impl App {
             Command::Help => {
                 // Help keeps the bar open, to try something right away.
                 self.bar.open();
-                self.notify(command::HELP, 10.0);
+                self.notify(command::help(), 10.0);
             }
             Command::Quit => self.running = false,
         }
@@ -685,7 +705,9 @@ impl App {
         let track = sound::now_playing().filter(|_| music);
         let mood = match track {
             // The track's name shows a while after it starts, then just ♪.
-            Some(name) if self.track_shown < 8.0 => format!("♪ {name} · {mood}"),
+            Some((name, nombre)) if self.track_shown < 8.0 => {
+                format!("♪ {} · {mood}", tr(name, nombre))
+            }
             _ if music => format!("♪ {mood}"),
             _ => mood.to_string(),
         };
@@ -693,7 +715,7 @@ impl App {
             View::Home => mood.to_string(),
             View::Menu(menu) => format!("{mood} · {}", menu.hall.label()),
             View::Playing(running) => format!("{mood} · {}", running.activity.status()),
-            View::Options(_) => format!("{mood} · settings"),
+            View::Options(_) => format!("{mood} · {}", tr("settings", "ajustes")),
         }
     }
 
@@ -701,33 +723,36 @@ impl App {
     pub fn hints(&self) -> Vec<(&'static str, &'static str)> {
         match &self.view {
             View::Home => vec![
-                ("space", "pet"),
-                ("2", "screensavers"),
-                ("3", "games"),
-                ("4", "settings"),
-                (":", "commands"),
-                ("e", "faces"),
-                ("q", "quit"),
-                ("←→↑↓", "look"),
+                (tr("space", "espacio"), tr("pet", "acariciar")),
+                ("2", tr("screensavers", "salvapantallas")),
+                ("3", tr("games", "juegos")),
+                ("4", tr("settings", "ajustes")),
+                (":", tr("commands", "comandos")),
+                ("e", tr("faces", "caras")),
+                ("q", tr("quit", "salir")),
+                ("←→↑↓", tr("look", "mirar")),
             ],
             View::Menu(_) => vec![
-                ("←→", "choose"),
-                ("enter", "go"),
-                ("m", "mimo picks"),
-                ("esc", "back"),
-                ("q", "quit"),
+                ("←→", tr("choose", "elegir")),
+                ("enter", tr("go", "ir")),
+                ("m", tr("mimo picks", "mimo elige")),
+                ("esc", tr("back", "volver")),
+                ("q", tr("quit", "salir")),
             ],
             View::Options(_) => {
-                let mut hints = vec![("↑↓", "choose"), ("←→", "change")];
+                let mut hints = vec![
+                    ("↑↓", tr("choose", "elegir")),
+                    ("←→", tr("change", "cambiar")),
+                ];
                 if self.settings.music {
-                    hints.push(("n", "next song"));
+                    hints.push(("n", tr("next song", "siguiente canción")));
                 }
-                hints.extend([("esc", "back"), ("q", "quit")]);
+                hints.extend([("esc", tr("back", "volver")), ("q", tr("quit", "salir"))]);
                 hints
             }
             View::Playing(running) => {
-                let mut hints = running.activity.hints().to_vec();
-                hints.extend([("esc", "back"), ("q", "quit")]);
+                let mut hints = running.activity.hints();
+                hints.extend([("esc", tr("back", "volver")), ("q", tr("quit", "salir"))]);
                 hints
             }
         }

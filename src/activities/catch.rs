@@ -10,6 +10,7 @@ use super::slide::Slide;
 use super::{World, centered_text};
 use crate::anim::{chance, random};
 use crate::events::Pointer;
+use crate::lang::tr;
 use crate::mimo::{Expression, LEFT, Mimo, RIGHT};
 use crate::sound::{self, Sfx};
 use crate::ui::canvas::PixelCanvas;
@@ -265,14 +266,22 @@ impl Catch {
             .map(|i| if i < self.lives { '●' } else { '○' })
             .collect();
         let header = format!(
-            "{hearts}   score {}  ·  best {}",
+            "{hearts}   {} {}  ·  {} {}",
+            tr("score", "puntos"),
             self.score,
+            tr("best", "récord"),
             self.best.max(self.score)
         );
         centered_text(buf, stage, stage.y, &header, TEXT.color());
         let message = match self.phase {
-            Phase::Ready => "catch the stars, dodge the rocks  ·  ←→ or the mouse",
-            Phase::Over => "game over  ·  space to play again",
+            Phase::Ready => tr(
+                "catch the stars, dodge the rocks  ·  ←→ or the mouse",
+                "atrapa estrellas, esquiva rocas  ·  ←→ o el mouse",
+            ),
+            Phase::Over => tr(
+                "game over  ·  space to play again",
+                "fin del juego  ·  espacio para jugar otra vez",
+            ),
             Phase::Play => "",
         };
         centered_text(

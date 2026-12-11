@@ -13,6 +13,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 
 use crate::app::{App, View};
+use crate::lang::tr;
 use crate::mimo::Mimo;
 use canvas::PixelCanvas;
 use palette::{DIM, EYE, FAINT, NIGHT, Rgb, TEXT};
@@ -160,9 +161,12 @@ fn draw_bar(buf: &mut Buffer, area: Rect, bar: &crate::bar::Bar) {
         x += 1 + rest.chars().count() as u16;
     }
     let keys = if bar.text.is_empty() {
-        "help · esc close"
+        tr("help · esc close", "ayuda · esc cerrar")
     } else {
-        "tab complete · enter go · esc close"
+        tr(
+            "tab complete · enter go · esc close",
+            "tab completar · enter ir · esc cerrar",
+        )
     };
     let keys_width = keys.chars().count() as u16;
     if x + 4 + keys_width <= area.right() {
@@ -258,17 +262,18 @@ fn draw_sleep(buf: &mut Buffer, stage: Rect, anchor: (f32, f32), mimo: &Mimo) {
 }
 
 /// A little word next to MIMO's right eye ("hey!", "hehe"…).
-fn draw_words(buf: &mut Buffer, stage: Rect, anchor: (f32, f32), words: Option<&str>) {
+fn draw_words(buf: &mut Buffer, stage: Rect, anchor: (f32, f32), words: Option<&'static str>) {
     let Some(words) = words else {
         return;
     };
     let x = stage.x as f32 + anchor.0 + 1.0;
     let y = stage.y as f32 + anchor.1 / 2.0 - 1.0;
+    let words = crate::lang::words(words);
     put(buf, stage, x.round() as i32, y.round() as i32, words, TEXT);
 }
 
 fn draw_too_small(buf: &mut Buffer, area: Rect) {
-    let message = "• •  more room, please";
+    let message = tr("• •  more room, please", "• •  más espacio, por favor");
     let width = (message.chars().count() as u16).min(area.width);
     let x = area.x + (area.width - width) / 2;
     let y = area.y + area.height / 2;
