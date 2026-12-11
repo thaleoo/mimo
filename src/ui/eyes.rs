@@ -178,6 +178,7 @@ pub fn draw_face(canvas: &mut PixelCanvas, face: &Face, mimo: &Mimo, color: Rgb)
     let (gx, gy) = mimo.gaze();
     let color = mimo.tint(color);
     let mut anchor = face.center;
+    super::outfit::draw_behind(canvas, face, (gx, gy));
     for side in [LEFT, RIGHT] {
         let dir = if side == LEFT { -1.0 } else { 1.0 };
         // The eye on the side MIMO looks towards grows a touch: fake perspective.
@@ -200,6 +201,7 @@ pub fn draw_face(canvas: &mut PixelCanvas, face: &Face, mimo: &Mimo, color: Rgb)
             anchor = (center.0 + half.0, center.1 - half.1);
         }
     }
+    super::outfit::draw_front(canvas, face, (gx, gy));
     anchor
 }
 

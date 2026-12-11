@@ -19,6 +19,7 @@ use crate::sound::{self, Sfx};
 use crate::ui;
 use crate::ui::menu::MenuLayout;
 use crate::ui::options::OptionsLayout;
+use crate::ui::outfit::{Hat, Helmet, Outfit};
 
 /// An activity in progress, and whether MIMO started it on its own.
 pub struct Running {
@@ -59,6 +60,9 @@ pub struct App {
     /// The command bar, and a short line of feedback above the footer.
     pub bar: Bar,
     notice: Option<(String, f32)>,
+    /// What MIMO wears around the house, and when it changes next.
+    pub wardrobe: Outfit,
+    wardrobe_in: f32,
 }
 
 impl Default for App {
@@ -78,6 +82,8 @@ impl Default for App {
             track_shown: 0.0,
             bar: Bar::default(),
             notice: None,
+            wardrobe: Outfit::NONE,
+            wardrobe_in: 0.0,
         }
     }
 }
@@ -89,6 +95,13 @@ impl App {
         App {
             settings,
             persist: true,
+            // Some days it is already dressed up when you arrive.
+            wardrobe: if fastrand::f32() < 0.35 {
+                Outfit::random()
+            } else {
+                Outfit::NONE
+            },
+            wardrobe_in: crate::anim::random(300.0, 900.0),
             ..App::default()
         }
     }
@@ -432,6 +445,17 @@ impl App {
                 self.personality.feel(Expression::Happy, 2.5);
                 self.personality.speak("hehe", 1.5);
             }
+            Command::Dress => {
+                self.go_home();
+                self.wardrobe = Outfit::random();
+                self.mimo.squash(0.4);
+                self.personality.feel(Expression::Happy, 1.6);
+                self.personality.speak("hehe", 1.2);
+            }
+            Command::Undress => {
+                self.wardrobe = Outfit::NONE;
+                self.personality.feel(Expression::Neutral, 1.0);
+            }
             Command::Help => {
                 // Help keeps the bar open, to try something right away.
                 self.bar.open();
@@ -638,6 +662,16 @@ impl App {
         if self.bar.update(dt) {
             self.close_bar();
         }
+        // Now and then MIMO changes clothes, while you aren't looking.
+        self.wardrobe_in -= dt;
+        if self.wardrobe_in <= 0.0 && !matches!(self.view, View::Home) {
+            self.wardrobe = if fastrand::f32() < 0.5 {
+                Outfit::random()
+            } else {
+                Outfit::NONE
+            };
+            self.wardrobe_in = crate::anim::random(300.0, 900.0);
+        }
         if let Some((_, left)) = &mut self.notice {
             *left -= dt;
             if *left <= 0.0 {
@@ -689,6 +723,32 @@ impl App {
                 .look(((column - half) / half).clamp(-1.0, 1.0), 0.95);
         }
         self.mimo.update(dt);
+    }
+
+    /// What MIMO wears right now: dressed for the trip, or its own clothes.
+    pub fn outfit(&self) -> Outfit {
+        let at_home = match &self.view {
+            View::Playing(running) => {
+                return match running.activity.kind() {
+                    Kind::Voyage => Outfit::helmet(Helmet::Astronaut),
+                    Kind::Aquarium => Outfit::helmet(Helmet::Diver),
+                    Kind::Snow | Kind::Night => Outfit::winter(),
+                    Kind::Rain => Outfit::NONE.with_hat(Hat::Sou),
+                    Kind::Fireflies => self.wardrobe,
+                    _ => Outfit::NONE,
+                };
+            }
+            View::Home => true,
+            View::Menu(_) | View::Options(_) => false,
+        };
+        if at_home && self.personality.is_asleep() {
+            return self.wardrobe.with_hat(Hat::Nightcap);
+        }
+        let music = self.settings.sound && self.settings.music && sound::now_playing().is_some();
+        if music && self.wardrobe.hat.is_none() {
+            return self.wardrobe.with_hat(Hat::Headphones);
+        }
+        self.wardrobe
     }
 
     // --- Text ------------------------------------------------------------

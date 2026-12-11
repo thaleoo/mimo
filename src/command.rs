@@ -23,6 +23,9 @@ pub enum Command {
     Pet,
     Hello,
     Love,
+    /// Put on something new, or take it all off.
+    Dress,
+    Undress,
     Help,
     Quit,
 }
@@ -47,6 +50,8 @@ const WORDS: &[(&str, &str)] = &[
     ("pet", "acariciar"),
     ("hello", "hola"),
     ("love", "amor"),
+    ("dress", "vestir"),
+    ("undress", "desvestir"),
     ("quit", "salir"),
 ];
 
@@ -70,6 +75,8 @@ fn canonical(word: &str) -> &str {
         "acariciar" | "mimar" => "pet",
         "hola" => "hello",
         "amor" => "love",
+        "vestir" | "ropa" | "disfraz" => "dress",
+        "desvestir" => "undress",
         "salir" | "chao" | "adiós" | "adios" => "quit",
         "sí" | "si" | "encender" => "on",
         "apagar" | "no" => "off",
@@ -116,9 +123,9 @@ const KINDS: &[(Kind, &[&str])] = &[
 pub fn help() -> &'static str {
     tr(
         "home · games · screensavers · settings · play <name> · random · \
-music · next · volume <0-10> · mute · sleep · pet · quit",
+music · next · volume <0-10> · mute · sleep · pet · dress · quit",
         "inicio · juegos · salvapantallas · ajustes · jugar <nombre> · azar · \
-música · siguiente · volumen <0-10> · silencio · dormir · acariciar · salir",
+música · siguiente · volumen <0-10> · silencio · dormir · acariciar · vestir · salir",
     )
 }
 
@@ -188,6 +195,8 @@ pub fn parse(text: &str) -> Option<Command> {
         "pet" if alone => Command::Pet,
         "hello" | "hi" | "hey" | "hola" if alone => Command::Hello,
         "love" | "<3" if alone => Command::Love,
+        "dress" | "outfit" | "clothes" if alone => Command::Dress,
+        "undress" if alone => Command::Undress,
         "quit" | "exit" | "bye" if alone => Command::Quit,
         word if alone => {
             if let Some(hall) = hall_named(word) {

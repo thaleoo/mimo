@@ -56,6 +56,16 @@ click drops a snack where you click.
 
 MIMO also notices when you come back to its terminal window after a while.
 
+## Wardrobe
+
+MIMO dresses for the occasion: an astronaut helmet on its voyage, a
+diving helmet in the aquarium, a woolly hat and scarf in the snow and on
+cold nights, a rain hat in the rain, a nightcap when it sleeps, and
+headphones when the music is on. At home it sometimes shows up in
+something of its own (party hats, top hats, crowns, caps, bows, scarves,
+a coat, glasses or a monocle), and changes now and then while you're
+away. `:dress` / `:vestir` picks a new outfit, `:undress` takes it off.
+
 ## Command bar
 
 Press `:` anywhere and a line opens at the bottom. Type and press enter:

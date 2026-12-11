@@ -5,6 +5,7 @@ pub mod eyes;
 pub mod menu;
 pub mod noise;
 pub mod options;
+pub mod outfit;
 pub mod palette;
 
 use ratatui::Frame;
@@ -55,6 +56,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
         stage,
         footer,
     } = areas(area);
+    outfit::wear(app.outfit());
 
     match &app.view {
         View::Menu(menu) => menu::draw(buf, stage, menu, &app.mimo),
