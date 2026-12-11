@@ -123,11 +123,15 @@ impl Simon {
 
     /// The score so far of a round in play; `None` if none is.
     pub fn open_score(&self) -> Option<u32> {
-        matches!(
-            self.phase,
-            Phase::Show { .. } | Phase::Listen { .. } | Phase::Cleared(_)
-        )
-        .then(|| self.sequence.len().saturating_sub(1) as u32)
+        // Only once you have answered something: watching mimo show the
+        // first sequence is not a play yet.
+        let answered = match self.phase {
+            Phase::Show { .. } => self.sequence.len() > 1,
+            Phase::Listen { step } => step > 0 || self.sequence.len() > 1,
+            Phase::Cleared(_) => true,
+            _ => false,
+        };
+        answered.then(|| self.sequence.len().saturating_sub(1) as u32)
     }
 
     fn face(&self) -> Face {
@@ -453,6 +457,22 @@ mod tests {
         press(&mut simon, &mut mimo, &mut p, Dir::Down);
         assert_eq!(simon.take_result(), Some(1));
         assert_eq!(simon.take_result(), None);
+        assert_eq!(simon.open_score(), None);
+    }
+
+    #[test]
+    fn watching_the_first_sequence_is_not_a_play() {
+        let simon = Simon {
+            sequence: vec![Dir::Up],
+            phase: Phase::Listen { step: 0 },
+            ..Simon::default()
+        };
+        assert_eq!(simon.open_score(), None);
+        let simon = Simon {
+            sequence: vec![Dir::Up],
+            phase: Phase::Show { step: 0, t: 0.0 },
+            ..Simon::default()
+        };
         assert_eq!(simon.open_score(), None);
     }
 }
