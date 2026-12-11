@@ -43,6 +43,8 @@ enum Phase {
 }
 
 pub struct Shells {
+    /// The score of a finished round, until the app takes it.
+    result: Option<u32>,
     size: (f32, f32),
     /// Slot the ball is under.
     ball: usize,
@@ -59,6 +61,7 @@ pub struct Shells {
 impl Default for Shells {
     fn default() -> Self {
         Self {
+            result: None,
             size: (0.0, 0.0),
             ball: fastrand::usize(..CUPS),
             phase: Phase::Reveal(REVEAL),
@@ -80,6 +83,25 @@ struct Geometry {
 }
 
 impl Shells {
+    /// The key the demo presses now: wander along the cups, then lift one.
+    pub fn demo_key(&self) -> Option<KeyCode> {
+        match self.phase {
+            Phase::Guess(_) if fastrand::bool() => Some(KeyCode::Right),
+            Phase::Guess(_) => Some(KeyCode::Enter),
+            _ => None,
+        }
+    }
+
+    /// The score of a round that just ended, once.
+    pub fn take_result(&mut self) -> Option<u32> {
+        self.result.take()
+    }
+
+    /// The score so far of a round in play; `None` if none is.
+    pub fn open_score(&self) -> Option<u32> {
+        (self.streak > 0).then_some(self.streak)
+    }
+
     fn geometry(&self) -> Geometry {
         let (w, h) = self.size;
         let half_w = (w * 0.06).clamp(2.5, 8.0);
@@ -178,6 +200,7 @@ impl Shells {
             };
             world.personality.feel(feeling, 1.6);
         } else {
+            self.result = Some(self.streak);
             self.streak = 0;
             world.personality.feel(Expression::Mischievous, 1.6);
         }
@@ -522,5 +545,23 @@ mod tests {
             },
         );
         assert!(matches!(shells.phase, Phase::Reveal(_)));
+    }
+
+    #[test]
+    fn a_finished_round_reports_once() {
+        let (mut mimo, mut p) = (Mimo::default(), Personality::default());
+        let mut shells = Shells::default();
+        until_guess(&mut shells, &mut mimo, &mut p);
+        shells.streak = 2;
+        assert_eq!(shells.open_score(), Some(2));
+        let wrong = (shells.ball + 1) % 3;
+        let world = World {
+            mimo: &mut mimo,
+            personality: &mut p,
+            size: SIZE,
+        };
+        shells.pick(wrong, world);
+        assert_eq!(shells.take_result(), Some(2));
+        assert_eq!(shells.take_result(), None);
     }
 }

@@ -72,6 +72,8 @@ impl Obstacle {
 }
 
 pub struct Runner {
+    /// The score of a finished round, until the app takes it.
+    result: Option<u32>,
     size: (f32, f32),
     phase: Phase,
     /// Height above the ground and vertical speed, in `u`.
@@ -94,6 +96,7 @@ pub struct Runner {
 impl Default for Runner {
     fn default() -> Self {
         Self {
+            result: None,
             size: (0.0, 0.0),
             phase: Phase::Ready,
             lift: 0.0,
@@ -111,6 +114,44 @@ impl Default for Runner {
 }
 
 impl Runner {
+    /// The key the demo presses now: jump cables and duck bugs as they get
+    /// close.
+    pub fn demo_key(&self) -> Option<KeyCode> {
+        match self.phase {
+            Phase::Ready => return Some(KeyCode::Char(' ')),
+            Phase::Over(t) if t > 0.6 => return Some(KeyCode::Char(' ')),
+            Phase::Over(_) => return None,
+            Phase::Running => {}
+        }
+        let body = self.body();
+        let next = self
+            .obstacles
+            .iter()
+            .filter(|o| o.bounds().1 > body.0)
+            .min_by(|a, b| a.bounds().0.total_cmp(&b.bounds().0))?;
+        let gap = next.bounds().0 - body.1;
+        match *next {
+            Obstacle::Cable { width, .. } => {
+                let to_center = gap + (body.1 - body.0) / 2.0 + width / 2.0;
+                (to_center < self.speed * AIRTIME / 2.0 && self.lift <= 0.0)
+                    .then_some(KeyCode::Char(' '))
+            }
+            Obstacle::Bug { .. } => {
+                (gap < self.speed * 0.3 && !self.ducking()).then_some(KeyCode::Down)
+            }
+        }
+    }
+
+    /// The score of a round that just ended, once.
+    pub fn take_result(&mut self) -> Option<u32> {
+        self.result.take()
+    }
+
+    /// The score so far of a round in play; `None` if none is.
+    pub fn open_score(&self) -> Option<u32> {
+        (self.phase == Phase::Running).then_some(self.distance as u32)
+    }
+
     /// The size unit: an eye's half height, in pixels.
     fn unit(&self) -> f32 {
         Face::fit(self.size.0, self.size.1, 0.09).half.1.max(1.0)
@@ -335,6 +376,7 @@ impl Runner {
             self.phase = Phase::Over(0.0);
             sound::cue(Sfx::Crash);
             self.best = self.best.max(self.distance);
+            self.result = Some(self.distance as u32);
             mimo.squash(-0.8);
             world.personality.on_dizzy(mimo);
         }
@@ -548,5 +590,22 @@ mod tests {
         r.phase = Phase::Running;
         r.crouch();
         assert!(bottom > r.body().3, "ducking, it flies over");
+    }
+
+    #[test]
+    fn a_finished_round_reports_once() {
+        let (mut mimo, mut p) = (Mimo::default(), Personality::default());
+        let mut r = Runner::default();
+        assert_eq!(r.open_score(), None);
+        r.jump();
+        for _ in 0..(30 * 30) {
+            tick(&mut r, &mut mimo, &mut p);
+            if matches!(r.phase, Phase::Over(_)) {
+                break;
+            }
+            assert_eq!(r.open_score(), Some(r.distance as u32));
+        }
+        assert_eq!(r.take_result(), Some(r.distance as u32));
+        assert_eq!(r.take_result(), None);
     }
 }

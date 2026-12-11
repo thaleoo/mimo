@@ -109,6 +109,13 @@ impl App {
                 ("q", tr("quit", "salir")),
                 ("←→↑↓", tr("look", "mirar")),
             ],
+            View::Menu(menu) if menu.hall == Hall::Games => vec![
+                ("←→", tr("choose", "elegir")),
+                ("enter", tr("play", "jugar")),
+                ("m", tr("mimo picks", "mimo elige")),
+                ("esc", tr("back", "volver")),
+                ("q", tr("quit", "salir")),
+            ],
             View::Menu(_) => vec![
                 ("←↑↓→", tr("choose", "elegir")),
                 ("enter", tr("go", "ir")),

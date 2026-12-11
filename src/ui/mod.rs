@@ -3,6 +3,7 @@
 pub mod canvas;
 pub mod eyes;
 pub mod info;
+pub mod konsola;
 pub mod menu;
 pub mod noise;
 pub mod options;
@@ -60,6 +61,9 @@ pub fn draw(frame: &mut Frame, app: &App) {
     outfit::wear(app.outfit());
 
     match &app.view {
+        View::Menu(menu) if menu.hall == crate::activities::Hall::Games => {
+            konsola::draw(buf, stage, menu, app.demo.as_ref(), &app.records, &app.mimo)
+        }
         View::Menu(menu) => menu::draw(buf, stage, menu, &app.mimo),
         View::Options(options) => options::draw(
             buf,
@@ -384,21 +388,30 @@ mod tests {
 
     #[test]
     fn a_hall_shows_its_cards() {
-        let mut app = App::default();
-        app.open(Hall::Games);
-        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
-        terminal.draw(|f| draw(f, &app)).unwrap();
-        let screen: String = terminal
-            .backend()
-            .buffer()
-            .content()
-            .iter()
-            .map(|c| c.symbol())
-            .collect();
-        for kind in Hall::Games.kinds() {
+        let shown = |hall| {
+            let mut app = App::default();
+            app.open(hall);
+            let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+            terminal.draw(|f| draw(f, &app)).unwrap();
+            terminal
+                .backend()
+                .buffer()
+                .content()
+                .iter()
+                .map(|c| c.symbol())
+                .collect::<String>()
+        };
+        let screen = shown(Hall::Screensavers);
+        for kind in Hall::Screensavers.kinds() {
             assert!(screen.contains(kind.name()), "missing {}", kind.name());
         }
         assert!(screen.contains("mimo picks"));
+        // The konsola: a cartridge per game, the focused one on its card.
+        let screen = shown(Hall::Games);
+        for kind in Hall::Games.kinds() {
+            assert!(screen.contains(kind.label()), "missing {}", kind.label());
+        }
+        assert!(screen.contains(&Hall::Games.kinds()[0].name().to_uppercase()));
     }
 }
 

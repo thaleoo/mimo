@@ -80,6 +80,8 @@ enum Phase {
 }
 
 pub struct Mole {
+    /// The score of a finished round, until the app takes it.
+    result: Option<u32>,
     size: (f32, f32),
     phase: Phase,
     left: f32,
@@ -97,6 +99,7 @@ pub struct Mole {
 impl Default for Mole {
     fn default() -> Self {
         Self {
+            result: None,
             size: (0.0, 0.0),
             phase: Phase::Ready,
             left: ROUND,
@@ -119,6 +122,42 @@ struct Hole {
 }
 
 impl Mole {
+    /// The key the demo presses now: towards a critter that is up (never
+    /// MIMO), and whack it on arrival.
+    pub fn demo_key(&self) -> Option<KeyCode> {
+        if self.phase != Phase::Play {
+            return Some(KeyCode::Char(' '));
+        }
+        let target = self
+            .poppers
+            .iter()
+            .find(|p| p.who != Who::Mimo && p.whackable())?
+            .hole;
+        let (col, row) = (self.cursor % COLS, self.cursor / COLS);
+        let (tcol, trow) = (target % COLS, target / COLS);
+        Some(if tcol < col {
+            KeyCode::Left
+        } else if tcol > col {
+            KeyCode::Right
+        } else if trow < row {
+            KeyCode::Up
+        } else if trow > row {
+            KeyCode::Down
+        } else {
+            KeyCode::Char(' ')
+        })
+    }
+
+    /// The score of a round that just ended, once.
+    pub fn take_result(&mut self) -> Option<u32> {
+        self.result.take()
+    }
+
+    /// The score so far of a round in play; `None` if none is.
+    pub fn open_score(&self) -> Option<u32> {
+        (self.phase == Phase::Play).then_some(self.score)
+    }
+
     fn hole(&self, i: usize) -> Hole {
         let (w, h) = self.size;
         let col = (i % COLS) as f32;
@@ -338,6 +377,7 @@ impl Mole {
             self.left = 0.0;
             self.phase = Phase::Over;
             self.best = self.best.max(self.score);
+            self.result = Some(self.score);
             let won = self.score >= 20 && self.bonks == 0;
             sound::cue(if won { Sfx::Win } else { Sfx::Lose });
             world.personality.feel(
@@ -746,5 +786,21 @@ mod tests {
             let mut canvas = PixelCanvas::new(size.0 as u16, (size.1 / 2.0) as u16);
             m.draw(&mut canvas, &mimo);
         }
+    }
+
+    #[test]
+    fn a_finished_round_reports_once() {
+        let (mut mimo, mut p) = (Mimo::default(), Personality::default());
+        let mut m = Mole::default();
+        tick(&mut m, &mut mimo, &mut p, 0.1);
+        assert_eq!(m.open_score(), None);
+        m.start();
+        m.score = 7;
+        assert_eq!(m.open_score(), Some(7));
+        m.left = 0.01;
+        tick(&mut m, &mut mimo, &mut p, 0.1);
+        assert_eq!(m.take_result(), Some(7));
+        assert_eq!(m.take_result(), None);
+        assert_eq!(m.open_score(), None);
     }
 }

@@ -137,6 +137,77 @@ impl Kind {
         }
     }
 
+    /// A sentence or two for the konsola's card: at most 60 letters, two
+    /// lines of 30 (`abouts_and_labels_fit`).
+    pub fn about(self) -> &'static str {
+        match self {
+            Kind::Simon => tr(
+                "Watch where mimo looks, then repeat it.",
+                "Mira adónde mira mimo y repítelo.",
+            ),
+            Kind::Shells => tr(
+                "Follow the ball under the cups. Mimo may hint.",
+                "Sigue la bola bajo los vasos. Mimo da pistas.",
+            ),
+            Kind::Mole => tr(
+                "Whack the critters as they pop up. Never mimo.",
+                "Golpea a los bichos que asoman. Nunca a mimo.",
+            ),
+            Kind::Runner => tr(
+                "Mimo runs. Jump the cables, duck the bugs.",
+                "Mimo corre. Salta cables, agáchate ante bichos.",
+            ),
+            Kind::Breakout => tr(
+                "Its face is the paddle. Break every brick.",
+                "Su cara es la paleta. Rompe los ladrillos.",
+            ),
+            Kind::Catch => tr(
+                "Catch stars and hearts. Dodge the rocks.",
+                "Atrapa estrellas y corazones. Esquiva rocas.",
+            ),
+            Kind::Pong => tr(
+                "You against mimo, paddle to paddle.",
+                "Tú contra mimo, paleta contra paleta.",
+            ),
+            _ => self.blurb(),
+        }
+    }
+
+    /// The cartridge's label: up to three letters.
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::Simon => "EYE",
+            Kind::Shells => "CUP",
+            Kind::Mole => "BOP",
+            Kind::Runner => "RUN",
+            Kind::Breakout => "BRK",
+            Kind::Catch => "STR",
+            Kind::Pong => "PNG",
+            _ => "?",
+        }
+    }
+
+    /// A fixed name for files (the records), the same in every language.
+    pub fn key(self) -> &'static str {
+        match self {
+            Kind::Fireflies => "fireflies",
+            Kind::Aquarium => "aquarium",
+            Kind::Night => "night",
+            Kind::Rain => "rain",
+            Kind::Snow => "snow",
+            Kind::Voyage => "voyage",
+            Kind::Snake => "snake",
+            Kind::Dvd => "dvd",
+            Kind::Simon => "simon",
+            Kind::Shells => "shells",
+            Kind::Mole => "mole",
+            Kind::Runner => "runner",
+            Kind::Breakout => "breakout",
+            Kind::Catch => "catch",
+            Kind::Pong => "pong",
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Kind::Fireflies => tr("fireflies", "luciérnagas"),
@@ -264,6 +335,48 @@ impl Activity {
             Activity::Catch(a) => a.update(dt, world),
             Activity::Runner(a) => a.update(dt, world),
             Activity::Pong(a) => a.update(dt, world),
+        }
+    }
+
+    /// The key a game's demo would press now; `None` for screensavers.
+    pub fn demo_key(&self) -> Option<KeyCode> {
+        match self {
+            Activity::Simon(a) => a.demo_key(),
+            Activity::Shells(a) => a.demo_key(),
+            Activity::Mole(a) => a.demo_key(),
+            Activity::Breakout(a) => a.demo_key(),
+            Activity::Catch(a) => a.demo_key(),
+            Activity::Runner(a) => a.demo_key(),
+            Activity::Pong(a) => a.demo_key(),
+            _ => None,
+        }
+    }
+
+    /// The score of a game round that just ended, once.
+    pub fn take_result(&mut self) -> Option<u32> {
+        match self {
+            Activity::Simon(a) => a.take_result(),
+            Activity::Shells(a) => a.take_result(),
+            Activity::Mole(a) => a.take_result(),
+            Activity::Breakout(a) => a.take_result(),
+            Activity::Catch(a) => a.take_result(),
+            Activity::Runner(a) => a.take_result(),
+            Activity::Pong(a) => a.take_result(),
+            _ => None,
+        }
+    }
+
+    /// The score so far of a game round in play.
+    pub fn open_score(&self) -> Option<u32> {
+        match self {
+            Activity::Simon(a) => a.open_score(),
+            Activity::Shells(a) => a.open_score(),
+            Activity::Mole(a) => a.open_score(),
+            Activity::Breakout(a) => a.open_score(),
+            Activity::Catch(a) => a.open_score(),
+            Activity::Runner(a) => a.open_score(),
+            Activity::Pong(a) => a.open_score(),
+            _ => None,
         }
     }
 
@@ -482,5 +595,56 @@ mod tests {
         }
         let total = Hall::Screensavers.kinds().len() + Hall::Games.kinds().len();
         assert_eq!(total, 15, "a kind is missing from its hall");
+    }
+
+    #[test]
+    fn every_game_plays_itself() {
+        use crate::mimo::personality::Personality;
+        for &kind in Hall::Games.kinds() {
+            fastrand::seed(7);
+            let (mut mimo, mut p) = (Mimo::default(), Personality::default());
+            let mut activity = Activity::new(kind);
+            let (dt, mut clock, mut played) = (1.0 / 30.0, 0.0, false);
+            for _ in 0..(30 * 20) {
+                let world = World {
+                    mimo: &mut mimo,
+                    personality: &mut p,
+                    size: (80.0, 40.0),
+                };
+                activity.update(dt, world);
+                clock += dt;
+                if clock >= 0.12 {
+                    clock = 0.0;
+                    if let Some(key) = activity.demo_key() {
+                        let world = World {
+                            mimo: &mut mimo,
+                            personality: &mut p,
+                            size: (80.0, 40.0),
+                        };
+                        activity.on_key(key, world);
+                    }
+                }
+                played |= activity.take_result().is_some() || activity.open_score().is_some();
+            }
+            assert!(played, "{kind:?} never got going on its own");
+        }
+    }
+
+    #[test]
+    fn screensavers_have_no_pilot() {
+        assert_eq!(Activity::new(Kind::Aquarium).demo_key(), None);
+    }
+
+    #[test]
+    fn abouts_and_labels_fit() {
+        use crate::lang::{self, Lang};
+        for lang in [Lang::En, Lang::Es] {
+            lang::set(lang);
+            for kind in Hall::Games.kinds() {
+                assert!(kind.about().chars().count() <= 60, "{}", kind.about());
+                assert!(kind.label().chars().count() <= 3, "{}", kind.label());
+            }
+        }
+        lang::set(Lang::En);
     }
 }

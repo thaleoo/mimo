@@ -10,6 +10,8 @@ use crate::mimo::personality::Personality;
 
 /// How long MIMO takes to make up its mind, in seconds.
 const CHOOSING: f32 = 1.6;
+/// How long a cartridge takes to go in (the games hall).
+pub const INSERTING: f32 = 0.45;
 
 pub struct Menu {
     pub hall: Hall,
@@ -17,6 +19,8 @@ pub struct Menu {
     pub selected: usize,
     /// Seconds left while MIMO is choosing, and until the next hop.
     choosing: Option<(f32, f32)>,
+    /// A cartridge going in: the game and the seconds it has been going.
+    inserting: Option<(Kind, f32)>,
 }
 
 impl Menu {
@@ -25,6 +29,7 @@ impl Menu {
             hall,
             selected: 0,
             choosing: None,
+            inserting: None,
         }
     }
 
@@ -47,7 +52,22 @@ impl Menu {
     }
 
     pub fn is_choosing(&self) -> bool {
-        self.choosing.is_some()
+        self.choosing.is_some() || self.inserting.is_some()
+    }
+
+    /// How far a cartridge has gone in, 0 → 1, while it goes.
+    pub fn inserting(&self) -> Option<f32> {
+        self.inserting.map(|(_, t)| (t / INSERTING).min(1.0))
+    }
+
+    /// The games hall puts the cartridge in first; elsewhere it starts now.
+    fn start(&mut self, kind: Kind) -> Option<Kind> {
+        if self.hall == Hall::Games {
+            self.inserting = Some((kind, 0.0));
+            None
+        } else {
+            Some(kind)
+        }
     }
 
     /// Moves the selection, or starts what is selected. ←→ go card by
@@ -106,7 +126,7 @@ impl Menu {
         }
         self.selected = card;
         match self.cards().get(card).copied().flatten() {
-            Some(kind) => Some(kind),
+            Some(kind) => self.start(kind),
             None => {
                 self.choosing = Some((CHOOSING, 0.0));
                 personality.feel(Expression::Curious, CHOOSING);
@@ -117,6 +137,15 @@ impl Menu {
 
     /// Advances MIMO's choosing; returns its pick when it settles.
     pub fn update(&mut self, dt: f32, personality: &mut Personality) -> Option<Kind> {
+        if let Some((kind, t)) = &mut self.inserting {
+            *t += dt;
+            if *t >= INSERTING {
+                let kind = *kind;
+                self.inserting = None;
+                return Some(kind);
+            }
+            return None;
+        }
         let (left, hop_in) = self.choosing.as_mut()?;
         *left -= dt;
         *hop_in -= dt;
@@ -125,7 +154,7 @@ impl Menu {
             self.choosing = None;
             personality.feel(Expression::Excited, 1.0);
             let kind = kinds.get(self.selected).copied().unwrap_or(kinds[0]);
-            return Some(kind);
+            return self.start(kind);
         }
         if *hop_in <= 0.0 {
             // Hops slow down as it makes up its mind.
@@ -149,13 +178,13 @@ mod tests {
     #[test]
     fn arrows_wrap_around_and_enter_starts_the_selected_activity() {
         let mut p = Personality::default();
-        let mut menu = Menu::new(Hall::Games);
+        let mut menu = Menu::new(Hall::Screensavers);
         let count = menu.cards().len();
         menu.on_key(KeyCode::Left, 3, &mut p);
         assert_eq!(menu.selected, count - 1);
         menu.on_key(KeyCode::Right, 3, &mut p);
         assert_eq!(menu.selected, 0);
-        let first = Hall::Games.kinds()[0];
+        let first = Hall::Screensavers.kinds()[0];
         assert_eq!(menu.on_key(KeyCode::Enter, 3, &mut p), Some(first));
     }
 
@@ -205,5 +234,26 @@ mod tests {
         }
         let kind = pick.expect("mimo picked something");
         assert_eq!(kind.hall(), Hall::Screensavers);
+    }
+
+    #[test]
+    fn in_the_games_hall_enter_inserts_and_then_plays() {
+        let mut p = Personality::default();
+        let mut menu = Menu::new(Hall::Games);
+        let count = menu.cards().len();
+        assert_eq!(menu.on_key(KeyCode::Enter, count, &mut p), None);
+        assert!(menu.inserting().is_some());
+        assert_eq!(menu.on_key(KeyCode::Right, count, &mut p), None);
+        assert_eq!(menu.selected, 0, "keys wait while it goes in");
+        assert_eq!(menu.update(0.5, &mut p), Some(Hall::Games.kinds()[0]));
+        assert!(menu.inserting().is_none());
+    }
+
+    #[test]
+    fn screensavers_still_start_at_once() {
+        let mut p = Personality::default();
+        let mut menu = Menu::new(Hall::Screensavers);
+        let first = Hall::Screensavers.kinds()[0];
+        assert_eq!(menu.on_key(KeyCode::Enter, 3, &mut p), Some(first));
     }
 }

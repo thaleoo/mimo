@@ -105,7 +105,21 @@ mod device {
 pub use device::start;
 
 /// Plays a sound, if sound is on and its category is enabled.
+/// While set, cues and speech make no sound (the games' demos).
+static MUTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_muted(on: bool) {
+    MUTED.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn muted() -> bool {
+    MUTED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub fn cue(sfx: Sfx) {
+    if muted() {
+        return;
+    }
     if let Some(tx) = SENDER.get() {
         let _ = tx.send(Command::Play(sfx));
     }
@@ -116,7 +130,7 @@ pub fn cue(sfx: Sfx) {
 pub fn say(text: &str, lang: crate::lang::Lang) -> f32 {
     let text: String = text.chars().take(speech::MAX_CHARS).collect();
     let estimate = text.chars().count() as f32 * 0.075 + 0.3;
-    if let Some(tx) = SENDER.get() {
+    if let Some(tx) = SENDER.get().filter(|_| !muted()) {
         let tx = tx.clone();
         std::thread::spawn(move || {
             let samples = speech::render(&text, lang, 190.0);
@@ -158,4 +172,15 @@ pub fn beat() -> u32 {
 /// Whether a sound device was found.
 pub fn available() -> bool {
     SENDER.get().is_some()
+}
+
+#[cfg(test)]
+mod mute_tests {
+    #[test]
+    fn muted_sound_stays_muted_until_unmuted() {
+        super::set_muted(true);
+        assert!(super::muted());
+        super::set_muted(false);
+        assert!(!super::muted());
+    }
 }

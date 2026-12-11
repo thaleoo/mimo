@@ -185,6 +185,10 @@ fn number_keys_open_the_halls_and_enter_starts_a_game() {
     press(&mut app, KeyCode::Char('3'));
     assert_eq!(hall(&app), Some(Hall::Games));
     press(&mut app, KeyCode::Enter);
+    // The cartridge goes in, then the game starts.
+    for _ in 0..20 {
+        app.update(1.0 / 30.0);
+    }
     assert_eq!(playing(&app), Some((Hall::Games.kinds()[0], false)));
     press(&mut app, KeyCode::Right);
     press(&mut app, KeyCode::Esc);
@@ -304,4 +308,46 @@ fn q_quits_from_anywhere() {
     press(&mut app, KeyCode::Char('3'));
     press(&mut app, KeyCode::Char('q'));
     assert!(!app.is_running());
+}
+
+/// Runs a game standing still until it ends (the runner crashes by itself).
+fn run_until_crash(app: &mut App) {
+    for _ in 0..(30 * 40) {
+        app.update(1.0 / 30.0);
+        if app.records.get(Kind::Runner).is_some() {
+            return;
+        }
+    }
+    panic!("the runner never crashed");
+}
+
+#[test]
+fn finishing_then_leaving_counts_one_play() {
+    let mut app = app();
+    app.play(Kind::Runner, false);
+    press(&mut app, KeyCode::Char(' '));
+    run_until_crash(&mut app);
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.records.get(Kind::Runner).unwrap().plays, 1);
+}
+
+#[test]
+fn leaving_a_run_in_progress_counts_it() {
+    let mut app = app();
+    app.play(Kind::Runner, false);
+    press(&mut app, KeyCode::Char(' '));
+    for _ in 0..10 {
+        app.update(1.0 / 30.0);
+    }
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.records.get(Kind::Runner).unwrap().plays, 1);
+}
+
+#[test]
+fn leaving_before_starting_counts_nothing() {
+    let mut app = app();
+    app.play(Kind::Runner, false);
+    app.update(1.0 / 30.0);
+    press(&mut app, KeyCode::Esc);
+    assert!(app.records.get(Kind::Runner).is_none());
 }

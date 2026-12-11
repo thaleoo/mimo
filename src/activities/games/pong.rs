@@ -28,6 +28,8 @@ pub enum Side {
 }
 
 pub struct Pong {
+    /// The score of a finished round, until the app takes it.
+    result: Option<u32>,
     size: (f32, f32),
     /// Paddle centers (y) and where the player wants theirs to be.
     player_y: f32,
@@ -50,6 +52,7 @@ pub struct Pong {
 impl Default for Pong {
     fn default() -> Self {
         Self {
+            result: None,
             size: (0.0, 0.0),
             player_y: 0.0,
             player_target: 0.0,
@@ -80,6 +83,32 @@ struct Geometry {
 }
 
 impl Pong {
+    /// The key the demo presses now: the paddle follows the ball; after a
+    /// match, another.
+    pub fn demo_key(&self) -> Option<KeyCode> {
+        if self.winner.is_some() {
+            return Some(KeyCode::Enter);
+        }
+        let off = self.ball.1 - self.player_y;
+        if off.abs() < 1.5 {
+            None
+        } else if off < 0.0 {
+            Some(KeyCode::Up)
+        } else {
+            Some(KeyCode::Down)
+        }
+    }
+
+    /// The score of a round that just ended, once.
+    pub fn take_result(&mut self) -> Option<u32> {
+        self.result.take()
+    }
+
+    /// The score so far of a round in play; `None` if none is.
+    pub fn open_score(&self) -> Option<u32> {
+        (self.winner.is_none() && self.score != [0, 0]).then_some(self.score[0])
+    }
+
     fn geometry(&self) -> Geometry {
         let (w, h) = self.size;
         let half_h = (h * 0.13).clamp(2.5, 7.0);
@@ -326,6 +355,7 @@ impl Pong {
         let won = self.score[index] >= WINNING_SCORE;
         if won {
             self.winner = Some(scorer);
+            self.result = Some(self.score[0]);
         }
         sound::cue(match (scorer, won) {
             (Side::Player, true) => Sfx::Win,
@@ -492,5 +522,29 @@ mod tests {
         }
         let [you, mimo_score] = pong.score();
         assert!(you + mimo_score > 0, "somebody scored in two minutes");
+    }
+
+    #[test]
+    fn a_finished_round_reports_once() {
+        let (mut mimo, mut p) = (
+            Mimo::default(),
+            crate::mimo::personality::Personality::default(),
+        );
+        let mut pong = Pong::default();
+        assert_eq!(pong.open_score(), None);
+        for i in 0..WINNING_SCORE {
+            assert_eq!(pong.take_result(), None);
+            let world = World {
+                mimo: &mut mimo,
+                personality: &mut p,
+                size: (80.0, 40.0),
+            };
+            pong.point(Side::Player, world);
+            if i + 1 < WINNING_SCORE {
+                assert_eq!(pong.open_score(), Some(i + 1));
+            }
+        }
+        assert_eq!(pong.take_result(), Some(WINNING_SCORE));
+        assert_eq!(pong.take_result(), None);
     }
 }

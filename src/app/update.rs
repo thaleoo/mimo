@@ -150,6 +150,27 @@ impl App {
         match &mut self.view {
             View::Playing(_) if typing_in_game => {}
             View::Home => self.home.update(dt),
+            View::Menu(menu) if menu.hall == Hall::Games => {
+                let picked = menu.update(dt, &mut self.personality);
+                let layout = KonsolaLayout::new(self.stage, menu.cards().len());
+                let (x, y) = layout.gaze_to(menu.selected);
+                self.mimo.look(x, y);
+                // The focused game plays itself on the screen ("?" has none).
+                let focused = menu.cards().get(menu.selected).copied().flatten();
+                match focused {
+                    Some(kind) if self.demo.as_ref().map(Demo::kind) != Some(kind) => {
+                        self.demo = Some(Demo::new(kind));
+                    }
+                    None => self.demo = None,
+                    _ => {}
+                }
+                if let (Some(demo), Some(size)) = (&mut self.demo, layout.screen_pixels()) {
+                    demo.update(dt, size);
+                }
+                if let Some(kind) = picked {
+                    self.play(kind, false);
+                }
+            }
             View::Menu(menu) => {
                 let picked = menu.update(dt, &mut self.personality);
                 // MIMO looks at the card that is selected.
@@ -195,8 +216,18 @@ impl App {
                     size,
                 };
                 running.activity.update(dt, world);
+                let finished = if running.autonomous {
+                    None
+                } else {
+                    let kind = running.activity.kind();
+                    running.activity.take_result().map(|score| (kind, score))
+                };
                 running.patience -= dt;
-                if running.patience <= 0.0 {
+                let bored = running.patience <= 0.0;
+                if let Some((kind, score)) = finished {
+                    self.record(kind, score);
+                }
+                if bored {
                     self.go_home();
                 }
             }
