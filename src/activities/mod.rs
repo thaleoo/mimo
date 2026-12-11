@@ -288,6 +288,34 @@ impl Activity {
         }
     }
 
+    /// The score of a game round that just ended, once.
+    pub fn take_result(&mut self) -> Option<u32> {
+        match self {
+            Activity::Simon(a) => a.take_result(),
+            Activity::Shells(a) => a.take_result(),
+            Activity::Mole(a) => a.take_result(),
+            Activity::Breakout(a) => a.take_result(),
+            Activity::Catch(a) => a.take_result(),
+            Activity::Runner(a) => a.take_result(),
+            Activity::Pong(a) => a.take_result(),
+            _ => None,
+        }
+    }
+
+    /// The score so far of a game round in play.
+    pub fn open_score(&self) -> Option<u32> {
+        match self {
+            Activity::Simon(a) => a.open_score(),
+            Activity::Shells(a) => a.open_score(),
+            Activity::Mole(a) => a.open_score(),
+            Activity::Breakout(a) => a.open_score(),
+            Activity::Catch(a) => a.open_score(),
+            Activity::Runner(a) => a.open_score(),
+            Activity::Pong(a) => a.open_score(),
+            _ => None,
+        }
+    }
+
     /// A key came up (only on terminals that say so).
     pub fn on_release(&mut self, key: KeyCode) {
         match self {

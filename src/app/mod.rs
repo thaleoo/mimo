@@ -19,6 +19,7 @@ use crate::menu::Menu;
 use crate::mimo::personality::{Personality, Wish};
 use crate::mimo::{Expression, Mimo};
 use crate::options::{Options, Row};
+use crate::records::Records;
 use crate::settings::Settings;
 use crate::sound::{self, Sfx};
 use crate::ui;
@@ -81,6 +82,8 @@ pub struct App {
     wardrobe_in: f32,
     /// Effective time today, and seconds since you last touched MIMO.
     pub focus: Focus,
+    /// The games' history, on disk.
+    pub records: Records,
     since_input: f32,
     /// How the computer is doing, and the weather.
     pub health: Sampler,
@@ -119,6 +122,7 @@ impl Default for App {
             wardrobe: Outfit::NONE,
             wardrobe_in: 0.0,
             focus: Focus::default(),
+            records: Records::load(),
             since_input: 0.0,
             health: Sampler::default(),
             weather: Service::new("", false),
@@ -156,8 +160,10 @@ impl App {
         self.running
     }
 
-    /// On the way out: an open focus block is paused, so it is saved.
+    /// On the way out: an open focus block is paused, so it is saved, and
+    /// a game in play counts.
     pub fn shutdown(&mut self) {
+        self.settle_game();
         self.focus.end(Local::now());
     }
 
@@ -195,8 +201,42 @@ impl App {
     // --- Rooms -----------------------------------------------------------
 
     fn leave(&mut self) {
+        self.settle_game();
         // Whatever was going on, MIMO is free to blink again.
         self.mimo.hold_blinks(false);
+    }
+
+    /// When a game is left: its finished round, or else the one in play,
+    /// counts in the history. Only once: taking it clears it.
+    fn settle_game(&mut self) {
+        let View::Playing(running) = &mut self.view else {
+            return;
+        };
+        if running.autonomous || running.activity.kind().hall() != Hall::Games {
+            return;
+        }
+        let kind = running.activity.kind();
+        let score = running
+            .activity
+            .take_result()
+            .or_else(|| running.activity.open_score());
+        if let Some(score) = score {
+            self.record(kind, score);
+        }
+    }
+
+    /// Counts a play; a new best gets celebrated.
+    pub fn record(&mut self, kind: Kind, score: u32) {
+        let today = self.today();
+        let best = self.records.add(kind, score, today);
+        self.records.save();
+        if best && score > 0 {
+            self.personality.feel(Expression::Excited, 2.0);
+            self.notify(
+                format!("{} {score}", tr("new record!", "¡récord nuevo!")),
+                3.0,
+            );
+        }
     }
 
     pub fn go_home(&mut self) {

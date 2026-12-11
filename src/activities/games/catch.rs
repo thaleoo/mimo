@@ -55,6 +55,8 @@ enum Phase {
 }
 
 pub struct Catch {
+    /// The score of a finished round, until the app takes it.
+    result: Option<u32>,
     size: (f32, f32),
     phase: Phase,
     face_x: Slide,
@@ -70,6 +72,7 @@ pub struct Catch {
 impl Default for Catch {
     fn default() -> Self {
         Self {
+            result: None,
             size: (0.0, 0.0),
             phase: Phase::Ready,
             face_x: Slide::default(),
@@ -84,6 +87,16 @@ impl Default for Catch {
 }
 
 impl Catch {
+    /// The score of a round that just ended, once.
+    pub fn take_result(&mut self) -> Option<u32> {
+        self.result.take()
+    }
+
+    /// The score so far of a round in play; `None` if none is.
+    pub fn open_score(&self) -> Option<u32> {
+        (self.phase == Phase::Play).then_some(self.score)
+    }
+
     fn face(&self) -> Face {
         let (w, h) = self.size;
         let mut face = Face::fit(w, h, 0.09);
@@ -189,6 +202,7 @@ impl Catch {
                 if self.lives == 0 {
                     self.phase = Phase::Over;
                     self.best = self.best.max(self.score);
+                    self.result = Some(self.score);
                     world.personality.feel(Expression::Sleepy, 1.6);
                 } else {
                     world.personality.feel(Expression::Confused, 1.0);
@@ -444,5 +458,22 @@ mod tests {
         tick(&mut c, &mut mimo, &mut p, 2.0);
         assert!(c.falling.is_empty());
         assert_eq!(c.lives, LIVES);
+    }
+
+    #[test]
+    fn a_finished_round_reports_once() {
+        let (mut mimo, mut p) = (Mimo::default(), Personality::default());
+        let mut c = Catch::default();
+        tick(&mut c, &mut mimo, &mut p, 0.1);
+        assert_eq!(c.open_score(), None);
+        c.start();
+        c.score = 4;
+        assert_eq!(c.open_score(), Some(4));
+        for _ in 0..LIVES {
+            drop_on_mimo(&mut c, Thing::Rock);
+            tick(&mut c, &mut mimo, &mut p, 0.5);
+        }
+        assert_eq!(c.take_result(), Some(4));
+        assert_eq!(c.take_result(), None);
     }
 }

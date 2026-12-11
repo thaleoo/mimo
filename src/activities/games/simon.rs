@@ -78,6 +78,8 @@ enum Phase {
 }
 
 pub struct Simon {
+    /// The score of a finished round, until the app takes it.
+    result: Option<u32>,
     size: (f32, f32),
     sequence: Vec<Dir>,
     phase: Phase,
@@ -89,6 +91,7 @@ pub struct Simon {
 impl Default for Simon {
     fn default() -> Self {
         Self {
+            result: None,
             size: (0.0, 0.0),
             sequence: vec![Dir::random()],
             phase: Phase::Intro(2.2),
@@ -99,6 +102,20 @@ impl Default for Simon {
 }
 
 impl Simon {
+    /// The score of a round that just ended, once.
+    pub fn take_result(&mut self) -> Option<u32> {
+        self.result.take()
+    }
+
+    /// The score so far of a round in play; `None` if none is.
+    pub fn open_score(&self) -> Option<u32> {
+        matches!(
+            self.phase,
+            Phase::Show { .. } | Phase::Listen { .. } | Phase::Cleared(_)
+        )
+        .then(|| self.sequence.len().saturating_sub(1) as u32)
+    }
+
     fn face(&self) -> Face {
         Face::fit(self.size.0, self.size.1, 0.2)
     }
@@ -160,6 +177,7 @@ impl Simon {
         if self.sequence[step] != dir {
             sound::cue(Sfx::Lose);
             self.best = self.best.max(self.sequence.len() - 1);
+            self.result = Some((self.sequence.len() - 1) as u32);
             self.phase = Phase::Over;
             world.mimo.squash(-0.5);
             world.personality.feel(Expression::Confused, 1.8);
@@ -407,5 +425,20 @@ mod tests {
         assert!(matches!(simon.phase, Phase::Show { .. }));
         press(&mut simon, &mut mimo, &mut p, Dir::Up);
         assert!(matches!(simon.phase, Phase::Show { .. }));
+    }
+
+    #[test]
+    fn a_finished_round_reports_once() {
+        let (mut mimo, mut p) = (Mimo::default(), Personality::default());
+        let mut simon = Simon {
+            sequence: vec![Dir::Up, Dir::Left],
+            phase: Phase::Listen { step: 0 },
+            ..Simon::default()
+        };
+        assert_eq!(simon.open_score(), Some(1));
+        press(&mut simon, &mut mimo, &mut p, Dir::Down);
+        assert_eq!(simon.take_result(), Some(1));
+        assert_eq!(simon.take_result(), None);
+        assert_eq!(simon.open_score(), None);
     }
 }

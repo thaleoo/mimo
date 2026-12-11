@@ -49,6 +49,8 @@ struct Brick {
 }
 
 pub struct Breakout {
+    /// The score of a finished round, until the app takes it.
+    result: Option<u32>,
     size: (f32, f32),
     phase: Phase,
     face_x: Slide,
@@ -64,6 +66,7 @@ pub struct Breakout {
 impl Default for Breakout {
     fn default() -> Self {
         Self {
+            result: None,
             size: (0.0, 0.0),
             phase: Phase::Aim,
             face_x: Slide::default(),
@@ -79,6 +82,17 @@ impl Default for Breakout {
 }
 
 impl Breakout {
+    /// The score of a round that just ended, once.
+    pub fn take_result(&mut self) -> Option<u32> {
+        self.result.take()
+    }
+
+    /// The score so far of a round in play; `None` if none is.
+    pub fn open_score(&self) -> Option<u32> {
+        (self.phase == Phase::Play || (self.phase == Phase::Aim && self.score > 0))
+            .then_some(self.score)
+    }
+
     fn face(&self) -> Face {
         let (w, h) = self.size;
         let mut face = Face::fit(w, h, 0.075);
@@ -249,6 +263,7 @@ impl Breakout {
             if self.lives == 0 {
                 self.phase = Phase::Over;
                 self.best = self.best.max(self.score);
+                self.result = Some(self.score);
                 world.personality.feel(Expression::Sleepy, 1.6);
             } else {
                 world.personality.feel(Expression::Confused, 1.2);
@@ -465,5 +480,21 @@ mod tests {
         assert_eq!(b.level, 2);
         assert!(!b.bricks.is_empty());
         assert_eq!(b.phase, Phase::Aim);
+    }
+
+    #[test]
+    fn a_finished_round_reports_once() {
+        let (mut b, mut mimo, mut p) = started();
+        b.score = 3;
+        for _ in 0..LIVES {
+            b.phase = Phase::Play;
+            assert_eq!(b.open_score(), Some(3));
+            b.ball = (2.0, SIZE.1 - 2.0);
+            b.velocity = (0.0, b.speed());
+            tick(&mut b, &mut mimo, &mut p, 0.3);
+        }
+        assert_eq!(b.take_result(), Some(3));
+        assert_eq!(b.take_result(), None);
+        assert_eq!(b.open_score(), None);
     }
 }

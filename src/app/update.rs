@@ -195,8 +195,18 @@ impl App {
                     size,
                 };
                 running.activity.update(dt, world);
+                let finished = if running.autonomous {
+                    None
+                } else {
+                    let kind = running.activity.kind();
+                    running.activity.take_result().map(|score| (kind, score))
+                };
                 running.patience -= dt;
-                if running.patience <= 0.0 {
+                let bored = running.patience <= 0.0;
+                if let Some((kind, score)) = finished {
+                    self.record(kind, score);
+                }
+                if bored {
                     self.go_home();
                 }
             }
