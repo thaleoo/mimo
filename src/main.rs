@@ -5,6 +5,7 @@ mod anim;
 mod app;
 mod bar;
 mod command;
+mod demo;
 mod events;
 mod focus;
 mod home;
