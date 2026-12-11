@@ -3,25 +3,10 @@
 //! (things you play together). Each activity is a small, independent mode:
 //! it updates itself, may steer MIMO's gaze and mood, and draws onto the stage.
 
-pub mod ambient;
-pub mod aquarium;
-pub mod breakout;
-pub mod catch;
-pub mod dvd;
-mod hold;
-pub mod mole;
-pub mod night;
-pub mod pong;
-pub mod rain;
-pub mod runner;
-pub mod shells;
-pub mod simon;
-pub mod slide;
-pub mod snake;
-pub mod snow;
-pub mod voyage;
+pub mod games;
+pub mod screensavers;
 
-pub use hold::set_exact as set_exact_keys;
+pub use games::set_exact as set_exact_keys;
 
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::KeyCode;
@@ -32,21 +17,21 @@ use crate::lang::tr;
 use crate::mimo::Mimo;
 use crate::mimo::personality::Personality;
 use crate::ui::canvas::PixelCanvas;
-use ambient::Ambient;
-use aquarium::Aquarium;
-use breakout::Breakout;
-use catch::Catch;
-use dvd::Dvd;
-use mole::Mole;
-use night::Night;
-use pong::Pong;
-use rain::Rain;
-use runner::Runner;
-use shells::Shells;
-use simon::Simon;
-use snake::Snake;
-use snow::Snow;
-use voyage::Voyage;
+use games::breakout::Breakout;
+use games::catch::Catch;
+use games::mole::Mole;
+use games::pong::Pong;
+use games::runner::Runner;
+use games::shells::Shells;
+use games::simon::Simon;
+use screensavers::ambient::Ambient;
+use screensavers::aquarium::Aquarium;
+use screensavers::dvd::Dvd;
+use screensavers::night::Night;
+use screensavers::rain::Rain;
+use screensavers::snake::Snake;
+use screensavers::snow::Snow;
+use screensavers::voyage::Voyage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hall {
