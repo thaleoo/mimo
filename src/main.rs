@@ -14,6 +14,7 @@ mod menu;
 mod mimo;
 mod options;
 mod paths;
+mod records;
 mod settings;
 mod sound;
 mod ui;

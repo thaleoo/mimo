@@ -137,6 +137,27 @@ impl Kind {
         }
     }
 
+    /// A fixed name for files (the records), the same in every language.
+    pub fn key(self) -> &'static str {
+        match self {
+            Kind::Fireflies => "fireflies",
+            Kind::Aquarium => "aquarium",
+            Kind::Night => "night",
+            Kind::Rain => "rain",
+            Kind::Snow => "snow",
+            Kind::Voyage => "voyage",
+            Kind::Snake => "snake",
+            Kind::Dvd => "dvd",
+            Kind::Simon => "simon",
+            Kind::Shells => "shells",
+            Kind::Mole => "mole",
+            Kind::Runner => "runner",
+            Kind::Breakout => "breakout",
+            Kind::Catch => "catch",
+            Kind::Pong => "pong",
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Kind::Fireflies => tr("fireflies", "luciérnagas"),
