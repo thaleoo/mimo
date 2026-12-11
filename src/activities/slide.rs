@@ -10,7 +10,7 @@ use crate::events::Pointer;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Slide {
     pub x: f32,
-    target: f32,
+    pub(super) target: f32,
 }
 
 impl Slide {

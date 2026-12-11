@@ -8,6 +8,7 @@ pub mod aquarium;
 pub mod breakout;
 pub mod catch;
 pub mod dvd;
+pub mod mole;
 pub mod night;
 pub mod pong;
 pub mod rain;
@@ -16,7 +17,6 @@ pub mod shells;
 pub mod simon;
 pub mod slide;
 pub mod snow;
-pub mod stare;
 pub mod voyage;
 
 use ratatui::buffer::Buffer;
@@ -33,6 +33,7 @@ use aquarium::Aquarium;
 use breakout::Breakout;
 use catch::Catch;
 use dvd::Dvd;
+use mole::Mole;
 use night::Night;
 use pong::Pong;
 use rain::Rain;
@@ -40,7 +41,6 @@ use runner::Runner;
 use shells::Shells;
 use simon::Simon;
 use snow::Snow;
-use stare::Stare;
 use voyage::Voyage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,7 +73,7 @@ impl Hall {
             Hall::Games => &[
                 Kind::Simon,
                 Kind::Shells,
-                Kind::Stare,
+                Kind::Mole,
                 Kind::Runner,
                 Kind::Breakout,
                 Kind::Catch,
@@ -94,7 +94,7 @@ pub enum Kind {
     Dvd,
     Simon,
     Shells,
-    Stare,
+    Mole,
     Runner,
     Breakout,
     Catch,
@@ -135,7 +135,7 @@ impl Kind {
             | Kind::Dvd => Hall::Screensavers,
             Kind::Simon
             | Kind::Shells
-            | Kind::Stare
+            | Kind::Mole
             | Kind::Runner
             | Kind::Breakout
             | Kind::Catch
@@ -154,7 +154,7 @@ impl Kind {
             Kind::Dvd => "dvd",
             Kind::Simon => tr("follow the eyes", "sigue los ojos"),
             Kind::Shells => tr("shell game", "trile"),
-            Kind::Stare => tr("staring contest", "concurso de miradas"),
+            Kind::Mole => tr("whack-a-critter", "golpea al bicho"),
             Kind::Breakout => tr("breakout", "ladrillos"),
             Kind::Catch => tr("catch", "atrapar"),
             Kind::Runner => tr("runner", "corredor"),
@@ -176,7 +176,7 @@ impl Kind {
             Kind::Dvd => tr("bounce into a corner", "rebota hasta una esquina"),
             Kind::Simon => tr("repeat where it looks", "repite adónde mira"),
             Kind::Shells => tr("find the ball. trust it?", "encuentra la bola. ¿le crees?"),
-            Kind::Stare => tr("don't blink first", "no parpadees primero"),
+            Kind::Mole => tr("but never mimo", "pero nunca a mimo"),
             Kind::Breakout => tr("its face is the paddle", "su cara es la paleta"),
             Kind::Catch => tr("stars yes, rocks no", "estrellas sí, rocas no"),
             Kind::Runner => tr(
@@ -206,7 +206,7 @@ pub enum Activity {
     Dvd(Dvd),
     Simon(Simon),
     Shells(Shells),
-    Stare(Stare),
+    Mole(Mole),
     Breakout(Breakout),
     Catch(Catch),
     Runner(Runner),
@@ -225,7 +225,7 @@ impl Activity {
             Kind::Dvd => Activity::Dvd(Dvd::default()),
             Kind::Simon => Activity::Simon(Simon::default()),
             Kind::Shells => Activity::Shells(Shells::default()),
-            Kind::Stare => Activity::Stare(Stare::default()),
+            Kind::Mole => Activity::Mole(Mole::default()),
             Kind::Breakout => Activity::Breakout(Breakout::default()),
             Kind::Catch => Activity::Catch(Catch::default()),
             Kind::Runner => Activity::Runner(Runner::default()),
@@ -244,7 +244,7 @@ impl Activity {
             Activity::Dvd(_) => Kind::Dvd,
             Activity::Simon(_) => Kind::Simon,
             Activity::Shells(_) => Kind::Shells,
-            Activity::Stare(_) => Kind::Stare,
+            Activity::Mole(_) => Kind::Mole,
             Activity::Breakout(_) => Kind::Breakout,
             Activity::Catch(_) => Kind::Catch,
             Activity::Runner(_) => Kind::Runner,
@@ -263,7 +263,7 @@ impl Activity {
             Activity::Dvd(a) => a.update(dt, world),
             Activity::Simon(a) => a.update(dt, world),
             Activity::Shells(a) => a.update(dt, world),
-            Activity::Stare(a) => a.update(dt, world),
+            Activity::Mole(a) => a.update(dt, world),
             Activity::Breakout(a) => a.update(dt, world),
             Activity::Catch(a) => a.update(dt, world),
             Activity::Runner(a) => a.update(dt, world),
@@ -288,7 +288,7 @@ impl Activity {
             Activity::Aquarium(a) => a.on_key(key),
             Activity::Simon(a) => a.on_key(key, world),
             Activity::Shells(a) => a.on_key(key, world),
-            Activity::Stare(a) => a.on_key(key, world),
+            Activity::Mole(a) => a.on_key(key, world),
             Activity::Breakout(a) => a.on_key(key, world),
             Activity::Catch(a) => a.on_key(key, world),
             Activity::Runner(a) => a.on_key(key, world),
@@ -308,7 +308,7 @@ impl Activity {
             Activity::Aquarium(a) => a.on_mouse(pointer, at),
             Activity::Simon(a) => a.on_mouse(pointer, at, world),
             Activity::Shells(a) => a.on_mouse(pointer, at, world),
-            Activity::Stare(a) => a.on_mouse(pointer, world),
+            Activity::Mole(a) => a.on_mouse(pointer, at, world),
             Activity::Breakout(a) => a.on_mouse(pointer, at, world),
             Activity::Catch(a) => a.on_mouse(pointer, at, world),
             Activity::Runner(a) => a.on_mouse(pointer, world),
@@ -328,7 +328,7 @@ impl Activity {
             Activity::Dvd(a) => a.draw(canvas, mimo),
             Activity::Simon(a) => a.draw(canvas, mimo),
             Activity::Shells(a) => a.draw(canvas, mimo),
-            Activity::Stare(a) => a.draw(canvas, mimo),
+            Activity::Mole(a) => a.draw(canvas, mimo),
             Activity::Breakout(a) => a.draw(canvas, mimo),
             Activity::Catch(a) => a.draw(canvas, mimo),
             Activity::Runner(a) => a.draw(canvas, mimo),
@@ -341,7 +341,7 @@ impl Activity {
         match self {
             Activity::Simon(a) => a.draw_text(buf, stage),
             Activity::Shells(a) => a.draw_text(buf, stage),
-            Activity::Stare(a) => a.draw_text(buf, stage),
+            Activity::Mole(a) => a.draw_text(buf, stage),
             Activity::Breakout(a) => a.draw_text(buf, stage),
             Activity::Catch(a) => a.draw_text(buf, stage),
             Activity::Runner(a) => a.draw_text(buf, stage),
@@ -365,6 +365,7 @@ impl Activity {
                 n => format!("dvd · {n} {}", tr("corners", "esquinas")),
             },
             Activity::Voyage(a) => a.status(),
+            Activity::Mole(a) => a.status(),
             other => other.kind().name().to_string(),
         }
     }
@@ -392,9 +393,9 @@ impl Activity {
                 ("←→", tr("choose", "elegir")),
                 ("enter", tr("lift", "levantar")),
             ],
-            Activity::Stare(_) => vec![
-                (tr("space", "espacio"), tr("start", "empezar")),
-                (tr("any key", "cualquier tecla"), tr("blink", "parpadear")),
+            Activity::Mole(_) => vec![
+                ("←→↑↓", tr("aim", "apuntar")),
+                (tr("space", "espacio"), tr("whack", "golpear")),
             ],
             Activity::Breakout(_) => vec![
                 ("←→", tr("move", "mover")),

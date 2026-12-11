@@ -29,6 +29,17 @@ enum Thing {
     Rock,
 }
 
+impl Thing {
+    /// Half its drawn size, in pixels.
+    fn radius(self) -> (f32, f32) {
+        match self {
+            Thing::Star => (1.0, 1.0),
+            Thing::Heart => (2.0, 1.2),
+            Thing::Rock => (1.2, 1.2),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Falling {
     thing: Thing,
@@ -80,15 +91,18 @@ impl Catch {
         face
     }
 
-    /// The catching zone: left, right and top edge.
-    fn basket(&self) -> (f32, f32, f32) {
+    /// The eye a falling thing touches, if any: its drawn size against the
+    /// eye's oval, wherever the eye looks.
+    fn touching(&self, f: &Falling, gaze: (f32, f32)) -> Option<usize> {
         let face = self.face();
-        let half = face.spacing / 2.0 + face.half.0 * 1.1;
-        (
-            face.center.0 - half,
-            face.center.0 + half,
-            face.center.1 - face.half.1,
-        )
+        let (rx, ry) = f.thing.radius();
+        [LEFT, RIGHT].into_iter().find(|&side| {
+            let (cx, cy) = face.eye_center(side, gaze);
+            let ax = face.half.0 + rx + 0.4;
+            let ay = face.half.1 + ry + 0.4;
+            let (dx, dy) = ((f.pos.0 - cx) / ax, (f.pos.1 - cy) / ay);
+            dx * dx + dy * dy <= 1.0
+        })
     }
 
     fn spawn(&mut self) {
@@ -143,8 +157,7 @@ impl Catch {
         self.face_x.on_mouse(pointer, at)
     }
 
-    fn caught(&mut self, thing: Thing, x: f32, world: &mut World) {
-        let side = if x < self.face_x.x { LEFT } else { RIGHT };
+    fn caught(&mut self, thing: Thing, side: usize, world: &mut World) {
         match thing {
             Thing::Star => {
                 sound::cue(Sfx::Star);
@@ -214,21 +227,21 @@ impl Catch {
             self.spawn();
         }
 
-        let (left, right, top) = self.basket();
+        let gaze = world.mimo.gaze();
         let mut caught = Vec::new();
-        self.falling.retain_mut(|f| {
-            let before = f.pos.1;
+        let mut falling = std::mem::take(&mut self.falling);
+        falling.retain_mut(|f| {
             f.pos.1 += f.speed * dt;
-            let crossed = before < top && f.pos.1 >= top;
-            if crossed && f.pos.0 >= left && f.pos.0 <= right {
-                caught.push((f.thing, f.pos.0));
+            if let Some(side) = self.touching(f, gaze) {
+                caught.push((f.thing, side));
                 return false;
             }
             f.pos.1 < h + 2.0
         });
-        for (thing, x) in caught {
+        self.falling = falling;
+        for (thing, side) in caught {
             if self.phase == Phase::Play {
-                self.caught(thing, x, &mut world);
+                self.caught(thing, side, &mut world);
             }
         }
     }
@@ -314,16 +327,60 @@ mod tests {
         }
     }
 
-    fn drop_on_mimo(c: &mut Catch, thing: Thing) {
-        let (left, right, top) = c.basket();
+    fn drop_at(c: &mut Catch, thing: Thing, x: f32) {
+        let face = c.face();
         c.falling.clear();
         c.falling.push(Falling {
             thing,
-            pos: ((left + right) / 2.0, top - 3.0),
+            pos: (x, face.center.1 - face.half.1 - 6.0),
             speed: 20.0,
         });
         // Nothing else falls meanwhile.
         c.spawn_in = 100.0;
+    }
+
+    fn drop_on_mimo(c: &mut Catch, thing: Thing) {
+        let x = c.face().eye_center(LEFT, (0.0, 0.0)).0;
+        drop_at(c, thing, x);
+    }
+
+    #[test]
+    fn the_eyes_catch_what_touches_their_edge_and_not_beside() {
+        let (mut mimo, mut p) = (Mimo::default(), Personality::default());
+        let mut c = Catch::default();
+        tick(&mut c, &mut mimo, &mut p, 0.1);
+        c.start();
+        let face = c.face();
+        // Through the middle, between the eyes: a miss.
+        // Grazing the outer edge of the right eye: caught.
+        let edge = face.eye_center(RIGHT, (0.0, 0.0)).0 + face.half.0 + 0.8;
+        drop_at(&mut c, Thing::Star, edge);
+        tick(&mut c, &mut mimo, &mut p, 1.5);
+        assert_eq!(c.score, 1, "the edge");
+        // Clearly beside the face: a miss.
+        drop_at(&mut c, Thing::Star, edge + 4.0);
+        tick(&mut c, &mut mimo, &mut p, 1.5);
+        assert_eq!(c.score, 1, "beside");
+    }
+
+    #[test]
+    fn sliding_under_something_already_low_still_catches_it() {
+        let (mut mimo, mut p) = (Mimo::default(), Personality::default());
+        let mut c = Catch::default();
+        tick(&mut c, &mut mimo, &mut p, 0.1);
+        c.start();
+        c.spawn_in = 100.0;
+        let face = c.face();
+        // Level with the eyes, off to the side, falling slowly.
+        let x = face.center.0 + face.extent().0 * 1.5;
+        c.falling.push(Falling {
+            thing: Thing::Star,
+            pos: (x, face.center.1 - 1.0),
+            speed: 1.0,
+        });
+        c.face_x.target = x - face.spacing / 2.0;
+        tick(&mut c, &mut mimo, &mut p, 1.0);
+        assert_eq!(c.score, 1);
     }
 
     #[test]

@@ -102,7 +102,10 @@ const KINDS: &[(Kind, &[&str])] = &[
     (Kind::Dvd, &["dvd"]),
     (Kind::Simon, &["simon", "follow", "sigue", "ojos"]),
     (Kind::Shells, &["shells", "shell", "trile", "vasos"]),
-    (Kind::Stare, &["stare", "staring", "miradas"]),
+    (
+        Kind::Mole,
+        &["mole", "whack", "critter", "topo", "bicho", "bichos"],
+    ),
     (Kind::Runner, &["runner", "run", "corredor", "correr"]),
     (Kind::Breakout, &["breakout", "bricks", "ladrillos"]),
     (Kind::Catch, &["catch", "atrapar"]),

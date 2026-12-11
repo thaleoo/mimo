@@ -185,7 +185,7 @@ impl App {
         let feeling = match kind {
             Kind::Dvd => Expression::Happy,
             Kind::Pong | Kind::Simon | Kind::Runner | Kind::Breakout => Expression::Excited,
-            Kind::Stare | Kind::Shells => Expression::Mischievous,
+            Kind::Mole | Kind::Shells => Expression::Mischievous,
             Kind::Catch => Expression::Happy,
             Kind::Fireflies | Kind::Aquarium | Kind::Night | Kind::Snow | Kind::Voyage => {
                 Expression::Curious
@@ -1005,13 +1005,12 @@ mod tests {
     }
 
     #[test]
-    fn leaving_a_staring_contest_lets_mimo_blink_again() {
+    fn leaving_a_game_lets_mimo_blink_again() {
         let mut app = app();
-        app.play(Kind::Stare, false);
-        press(&mut app, KeyCode::Char(' '));
-        for _ in 0..(5 * 30) {
-            app.update(1.0 / 30.0);
-        }
+        app.play(Kind::Simon, false);
+        app.update(0.1);
+        // As if the game were in the middle of holding them.
+        app.mimo.hold_blinks(true);
         press(&mut app, KeyCode::Char('1'));
         app.mimo.blink();
         app.update(0.08);

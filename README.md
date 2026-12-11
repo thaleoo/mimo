@@ -22,8 +22,9 @@ Best in a terminal with truecolor (it falls back to 256 colors when
   voice, clicks, game sounds), lo-fi music, and the language (English or
   Spanish; the first time it follows your system's `$LANG`). Saved in
   `~/.config/mimo/settings`.
-- **Games** (`3`): follow the eyes, shell game, staring contest, runner,
-  breakout, catch, eye pong. Pick one, or let MIMO pick.
+- **Games** (`3`): follow the eyes, shell game, whack-a-critter (whack
+  the critters, never MIMO when it hides in a hole), runner, breakout,
+  catch, eye pong. Pick one, or let MIMO pick.
 
 ## Keys
 
