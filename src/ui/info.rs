@@ -209,7 +209,7 @@ fn weather_lines(service: &Service, today: NaiveDate) -> Vec<Line> {
                 ));
             }
             if let (Some(rise), Some(set)) = (&w.sunrise, &w.sunset) {
-                lines.push(line(tr("sun", "sol"), format!("↑ {rise}  ↓ {set}")));
+                lines.push(line(tr("daylight", "sol"), format!("↑ {rise}  ↓ {set}")));
             }
         }
     }
@@ -1142,10 +1142,7 @@ pub fn draw(buf: &mut Buffer, stage: Rect, app: &App, tab: Tab, breathing: &Brea
     draw_tabs(buf, layout.tabs, tab);
 
     let note = match tab {
-        Tab::Focus => tr(
-            "time from what you say, no countdowns",
-            "el tiempo sale de lo que dices, sin cuentas atrás",
-        ),
+        Tab::Focus => tr("no countdowns", "sin cuentas atrás"),
         Tab::Today => tr("f focus · :goal 4h", "f enfoque · :meta 4h"),
         Tab::Repo => tr("git, read locally", "git, leído en local"),
         Tab::Health => tr("read locally", "leído en local"),
