@@ -85,6 +85,12 @@ whack-a-critter (just don't hit mimo when it hides in a hole), a runner,
 breakout where its face is the paddle, catch the stars and dodge the
 rocks, and eye pong against mimo itself. Or press `m` and let it choose.
 
+The games room is a little console: a shelf of cartridges, and a screen
+where the one you're on plays itself while you decide. Next to it is a
+card with how to play and your record. mimo keeps the history (best score,
+the day you got it, how many times you've played) and gets excited when
+you beat it.
+
 The screensavers are calmer: fireflies, an aquarium you can feed, a night
 sky where you can make a wish, rain with thunder, snow that piles up on
 its eyes, a trip through space, the old dvd logo, and snake, which mimo
@@ -173,8 +179,9 @@ than English, since Spanish is written the way it sounds.
 ## Privacy
 
 Everything stays on your machine. Settings live in
-`~/.config/mimo/settings` and focus days in `~/.local/share/mimo/focus/`
-(on Windows, both under `%APPDATA%\mimo`).
+`~/.config/mimo/settings`, focus days in `~/.local/share/mimo/focus/` and
+game records in `~/.local/share/mimo/records` (on Windows, all of them
+under `%APPDATA%\mimo`).
 mimo only goes online in two cases, and you start both: the weather
 (once you set a city, and only the city name is sent) and the network
 test (when you press space on its tab).
