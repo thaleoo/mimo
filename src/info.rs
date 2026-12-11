@@ -86,9 +86,9 @@ impl Breathing {
     pub fn scale(t: f32) -> f32 {
         let ease = |x: f32| 0.5 - 0.5 * (x * std::f32::consts::PI).cos();
         match Breathing::phase(t) {
-            (Breath::In, into, _) => 0.6 + 0.4 * ease(into),
+            (Breath::In, into, _) => 0.45 + 0.55 * ease(into),
             (Breath::Hold, _, _) => 1.0,
-            (Breath::Out, into, _) => 1.0 - 0.4 * ease(into),
+            (Breath::Out, into, _) => 1.0 - 0.55 * ease(into),
         }
     }
 
@@ -249,12 +249,12 @@ pub fn health_take(h: &Health) -> (&'static str, Expression) {
     }
     if h.battery.is_some_and(|b| b.charging) {
         return (
-            tr("all calm, and charging", "todo tranquilo, y cargando"),
+            tr("all chill, and charging", "todo chill, y cargando"),
             Expression::Happy,
         );
     }
     (
-        tr("all calm around here", "todo tranquilo por aquí"),
+        tr("all chill around here", "todo chill por aquí"),
         Expression::Happy,
     )
 }
@@ -320,7 +320,7 @@ mod tests {
         assert_eq!(Breathing::phase(IN + 1.0).0, Breath::Hold);
         let (phase, _, left) = Breathing::phase(IN + HOLD + 0.5);
         assert_eq!((phase, left), (Breath::Out, 6));
-        assert!((Breathing::scale(0.0) - 0.6).abs() < 1e-3);
+        assert!((Breathing::scale(0.0) - 0.45).abs() < 1e-3);
         assert!((Breathing::scale(IN + 1.0) - 1.0).abs() < 1e-3);
         let mut b = Breathing::default();
         assert!(!b.update(1.0), "not started");

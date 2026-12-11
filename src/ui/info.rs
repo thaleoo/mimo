@@ -689,12 +689,17 @@ fn draw_lines(buf: &mut Buffer, area: Rect, lines: &[Line]) {
     }
 }
 
-fn draw_face(buf: &mut Buffer, area: Rect, app: &App, size: f32) {
+/// MIMO in `area`, at `size` of its height, then grown or shrunk by
+/// `scale` (after fitting, so a tall terminal can't flatten the change).
+fn draw_face(buf: &mut Buffer, area: Rect, app: &App, size: f32, scale: f32) {
     if area.width == 0 || area.height == 0 {
         return;
     }
     let mut canvas = PixelCanvas::new(area.width, area.height);
-    let face = Face::fit(canvas.width(), canvas.height(), size);
+    let mut face = Face::fit(canvas.width(), canvas.height(), size);
+    face.half = (face.half.0 * scale, face.half.1 * scale);
+    face.spacing *= scale;
+    face.reach = (face.reach.0 * scale, face.reach.1 * scale);
     eyes::draw_face(&mut canvas, &face, &app.mimo, EYE);
     canvas.render(area, buf);
 }
@@ -703,8 +708,8 @@ fn draw_face(buf: &mut Buffer, area: Rect, app: &App, size: f32) {
 fn draw_breathing(buf: &mut Buffer, area: Rect, app: &App, breathing: &Breathing) {
     let text_rows = 4.min(area.height);
     let face_area = Rect::new(area.x, area.y, area.width, area.height - text_rows);
-    let scale = breathing.t.map_or(0.75, Breathing::scale);
-    draw_face(buf, face_area, app, 0.34 * scale);
+    let scale = breathing.t.map_or(0.7, Breathing::scale);
+    draw_face(buf, face_area, app, 0.4, scale);
     let y = face_area.bottom();
     let text = Style::new().fg(TEXT.color());
     let dim = Style::new().fg(DIM.color());
@@ -800,7 +805,7 @@ pub fn draw(buf: &mut Buffer, stage: Rect, app: &App, tab: Tab, breathing: &Brea
     // The panel as tall as its lines (plus frame and a line of air each
     // side), and everything centered in the room there is.
     let layout = layout.fit(lines.len() as u16 + 4);
-    draw_face(buf, layout.face, app, 0.3);
+    draw_face(buf, layout.face, app, 0.3, 1.0);
     if let Some((take, _)) = app.info_take(tab) {
         let take_style = Style::new().fg(TEXT.color());
         let lines = wrap(take, layout.take.width.max(1) as usize);
@@ -816,6 +821,27 @@ pub fn draw(buf: &mut Buffer, stage: Rect, app: &App, tab: Tab, breathing: &Brea
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn breathing_changes_the_eyes_even_in_a_tall_terminal() {
+        let app = App::default();
+        let area = Rect::new(0, 0, 100, 50);
+        let lit = |t: f32| {
+            let mut buf = Buffer::empty(area);
+            draw_breathing(
+                &mut buf,
+                area,
+                &app,
+                &Breathing {
+                    t: Some(t),
+                    finished: None,
+                },
+            );
+            buf.content().iter().filter(|c| c.symbol() == "█").count()
+        };
+        let (start, full) = (lit(0.01), lit(info::IN + 1.0));
+        assert!(full > start * 2, "in {start} → held {full}");
+    }
 
     #[test]
     fn wraps_at_spaces() {
