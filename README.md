@@ -57,6 +57,19 @@ click drops a snack where you click.
 
 MIMO also notices when you come back to its terminal window after a while.
 
+## Talking
+
+`:say hello there` (or `:di hola, soy mimo`) and MIMO says it out loud in
+a robot voice, like an old speech chip, and its eyes bob on each
+syllable. There are no recordings and no model: letters become sounds by
+simple rules (Spanish is spelled as it sounds, English gets a fair guess),
+and each sound is a buzz shaped by three resonances, a hiss or a pop. A
+sentence takes a few milliseconds to make. It speaks in the language set
+in the settings, and only with sound and its voice on.
+
+To hear a sample without opening MIMO:
+`cargo test speech_sample -- --ignored --nocapture` writes a `.wav`.
+
 ## Info
 
 `5` (or `:info`) opens a room with tabs (←→, tab or a click). MIMO sits

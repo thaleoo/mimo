@@ -6,6 +6,7 @@
 mod engine;
 mod lofi;
 mod sfx;
+mod speech;
 mod synth;
 
 use std::sync::OnceLock;
@@ -78,6 +79,26 @@ pub fn cue(sfx: Sfx) {
     if let Some(tx) = SENDER.get() {
         let _ = tx.send(Command::Play(sfx));
     }
+}
+
+/// MIMO says `text` out loud, in its robot voice (if sound and its voice
+/// are on). Made in a thread of its own; returns how long it will last.
+pub fn say(text: &str, lang: crate::lang::Lang) -> f32 {
+    let text: String = text.chars().take(speech::MAX_CHARS).collect();
+    let estimate = text.chars().count() as f32 * 0.075 + 0.3;
+    if let Some(tx) = SENDER.get() {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            let samples = speech::render(&text, lang, 190.0);
+            let _ = tx.send(Command::Speak(samples));
+        });
+    }
+    estimate
+}
+
+/// How loud MIMO's speech is right now, 0..1 (its eyes bob along).
+pub fn speaking() -> f32 {
+    f32::from_bits(engine::SPEAKING.load(std::sync::atomic::Ordering::Relaxed))
 }
 
 /// Changes the volume and what is allowed to play.

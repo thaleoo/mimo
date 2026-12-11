@@ -45,6 +45,8 @@ pub enum Command {
     Info(Option<crate::info::Tab>),
     /// Where to ask the weather for; `None` stops asking.
     City(Option<String>),
+    /// MIMO says this out loud.
+    Say(String),
     Help,
     Quit,
 }
@@ -82,6 +84,7 @@ const WORDS: &[(&str, &str)] = &[
     ("city", "ciudad"),
     ("network", "red"),
     ("repo", "repo"),
+    ("say", "di"),
     ("away", "fuera"),
     ("end", "terminar"),
     ("energy", "energía"),
@@ -123,6 +126,7 @@ fn canonical(word: &str) -> &str {
         "terminar" | "fin" => "end",
         "energía" | "energia" => "energy",
         "repositorio" | "git" => "repo",
+        "di" | "dice" | "decir" | "habla" | "eco" => "say",
         "red" | "internet" | "ping" | "velocidad" => "network",
         "respira" | "respirar" | "respiración" => "breathe",
         "salir" | "chao" | "adiós" | "adios" => "quit",
@@ -172,10 +176,10 @@ pub fn help() -> &'static str {
     tr(
         "home · games · screensavers · settings · play <name> · random · \
 music · next · volume <0-10> · mute · focus [label] · pause · away · end · energy 1-5 · goal 4h · today · week · \
-info · repo · weather · network · breathe · city <name> · sleep · pet · dress · quit",
+info · repo · weather · network · breathe · city <name> · say <text> · sleep · pet · dress · quit",
         "inicio · juegos · salvapantallas · ajustes · jugar <nombre> · azar · \
 música · siguiente · volumen <0-10> · silencio · enfoque [etiqueta] · pausa · fuera · terminar · energía 1-5 · meta 4h · \
-hoy · semana · info · repo · clima · red · respira · ciudad <nombre> · dormir · acariciar · vestir · salir",
+hoy · semana · info · repo · clima · red · respira · ciudad <nombre> · di <texto> · dormir · acariciar · vestir · salir",
     )
 }
 
@@ -208,6 +212,8 @@ fn on_off(word: Option<&str>) -> Result<Option<bool>, ()> {
 pub fn parse(text: &str) -> Option<Command> {
     let text = text.trim().trim_start_matches(':').to_lowercase();
     let words: Vec<&str> = text.split_whitespace().map(canonical).collect();
+    // The words as typed (lower-cased), for free text like a city.
+    let raw: Vec<&str> = text.split_whitespace().skip(1).collect();
     let (&first, rest) = words.split_first()?;
     let arg = rest.first().copied();
     let alone = rest.is_empty();
@@ -268,11 +274,12 @@ pub fn parse(text: &str) -> Option<Command> {
         "computer" | "system" | "health" if alone => Command::Info(Some(crate::info::Tab::Health)),
         "weather" | "forecast" if alone => Command::Info(Some(crate::info::Tab::Weather)),
         "network" | "speed" | "latency" if alone => Command::Info(Some(crate::info::Tab::Network)),
+        "say" | "echo" | "speak" if !alone => Command::Say(raw.join(" ")),
         "repo" | "repository" if alone => Command::Info(Some(crate::info::Tab::Repo)),
         "breathe" | "breath" if alone => Command::Info(Some(crate::info::Tab::Breathe)),
         "city" if !alone => match rest {
             ["off"] | ["none"] => Command::City(None),
-            words => Command::City(Some(words.join(" "))),
+            _ => Command::City(Some(raw.join(" "))),
         },
         "week" if alone => Command::Week,
         "on" | "yes" if alone => Command::Answer(true),
@@ -383,6 +390,11 @@ mod tests {
         assert_eq!(parse("pausa"), Some(Command::Pause));
         assert_eq!(parse("fuera"), Some(Command::Interrupt));
         assert_eq!(
+            parse("echo hello world"),
+            Some(Command::Say("hello world".into()))
+        );
+        assert_eq!(parse("di hola"), Some(Command::Say("hola".into())));
+        assert_eq!(
             parse("git"),
             Some(Command::Info(Some(crate::info::Tab::Repo)))
         );
@@ -455,6 +467,7 @@ mod tests {
                     "sound" => format!("{word} sí"),
                     "goal" => format!("{word} 2h"),
                     "city" => format!("{word} lima"),
+                    "say" => format!("{word} hola"),
                     _ => word.to_string(),
                 };
                 assert!(parse(&text).is_some(), "{text}");

@@ -1,6 +1,7 @@
 //! The audio thread's side: a little mixer that turns commands into notes
 //! and notes into samples. It never blocks and never allocates much.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::Receiver;
 
 use super::lofi::Lofi;
@@ -45,7 +46,12 @@ pub enum Command {
     Mix(Mix),
     /// Skip to the next lo-fi track.
     NextTrack,
+    /// Speech, as samples at [`super::speech::RATE`].
+    Speak(Vec<f32>),
 }
+
+/// How loud the speech is now (f32 bits), for MIMO to bob along.
+pub static SPEAKING: AtomicU32 = AtomicU32::new(0);
 
 pub struct Engine {
     rate: f32,
@@ -58,6 +64,10 @@ pub struct Engine {
     music: Option<Lofi>,
     /// The music level actually applied: it fades in and out.
     music_gain: f32,
+    /// Speech playing: its samples and where we are in them.
+    speech: Option<(Vec<f32>, f64)>,
+    /// A follower of the speech's loudness.
+    speech_level: f32,
 }
 
 impl Engine {
@@ -71,6 +81,8 @@ impl Engine {
             voices: Vec::with_capacity(MAX_VOICES),
             music: None,
             music_gain: 0.0,
+            speech: None,
+            speech_level: 0.0,
         }
     }
 
@@ -81,6 +93,11 @@ impl Engine {
                 Command::NextTrack => {
                     if let Some(lofi) = &mut self.music {
                         lofi.skip();
+                    }
+                }
+                Command::Speak(samples) => {
+                    if self.mix.volume > 0.0 && self.mix.allows(Category::Voice) {
+                        self.speech = Some((samples, 0.0));
                     }
                 }
                 Command::Play(sfx) => {
@@ -102,7 +119,7 @@ impl Engine {
     pub fn next_sample(&mut self) -> f32 {
         // Commands are checked every few hundred samples: often enough to
         // feel instant, rarely enough to cost nothing.
-        if self.voices.is_empty() || fastrand::u8(..) == 0 {
+        if (self.voices.is_empty() && self.speech.is_none()) || fastrand::u8(..) == 0 {
             self.receive();
         }
         self.volume += (self.mix.volume - self.volume) * 0.0005;
@@ -111,6 +128,30 @@ impl Engine {
             sum += voice.sample(self.dt);
         }
         self.voices.retain(|v| !v.finished());
+
+        // Speech, resampled from its own rate.
+        let mut said = 0.0;
+        if let Some((samples, at)) = &mut self.speech {
+            let i = *at as usize;
+            if i + 1 < samples.len() {
+                let frac = (*at - i as f64) as f32;
+                said = samples[i] * (1.0 - frac) + samples[i + 1] * frac;
+                *at += super::speech::RATE as f64 / self.rate as f64;
+            } else {
+                self.speech = None;
+            }
+        }
+        let target = said.abs();
+        let speed = if target > self.speech_level {
+            0.01
+        } else {
+            0.0005
+        };
+        self.speech_level += (target - self.speech_level) * speed;
+        if fastrand::u8(..) < 4 {
+            SPEAKING.store(self.speech_level.min(1.0).to_bits(), Ordering::Relaxed);
+        }
+        sum += said * 0.55;
 
         // The music fades in when switched on, and out before it stops.
         if self.mix.music > 0.0 && self.music.is_none() {

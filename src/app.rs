@@ -81,6 +81,10 @@ pub struct App {
     pub net: Check,
     /// The git repository MIMO was opened in.
     pub repo: crate::repo::Watch,
+    /// What MIMO was asked to say, and for how long it shows.
+    echo: Option<(String, f32)>,
+    /// Whether the speech was loud a moment ago (to bob on each syllable).
+    was_loud: bool,
     /// Seconds left to type an energy level after `c` (or `:energy`).
     energy_asking: f32,
     /// MIMO's last take on the info tab, to react when it changes.
@@ -113,6 +117,8 @@ impl Default for App {
             net: Check::default(),
             energy_asking: 0.0,
             repo: crate::repo::Watch::new(std::env::current_dir().unwrap_or_default()),
+            echo: None,
+            was_loud: false,
             take: None,
         }
     }
@@ -514,6 +520,27 @@ impl App {
         );
     }
 
+    /// MIMO says something out loud (and shows it while it does).
+    pub fn say(&mut self, text: &str) {
+        let seconds = sound::say(text, lang::current());
+        self.echo = Some((text.to_string(), seconds + 1.5));
+        self.personality.engaged();
+        self.personality.feel(Expression::Happy, seconds + 0.5);
+        if !(self.settings.sound && self.settings.voice && sound::available()) {
+            self.notify(
+                tr(
+                    "(its voice is off · settings)",
+                    "(su voz está apagada · ajustes)",
+                ),
+                2.5,
+            );
+        }
+    }
+
+    pub fn echo(&self) -> Option<&str> {
+        self.echo.as_ref().map(|(text, _)| text.as_str())
+    }
+
     fn ask_energy(&mut self) {
         self.energy_asking = 5.0;
         self.personality.feel(Expression::Curious, 1.0);
@@ -818,6 +845,20 @@ impl App {
                 }
             }
             Command::Info(tab) => self.open_info(tab.unwrap_or(Tab::Focus)),
+            Command::Say(lower) => {
+                // As typed: what follows the first word.
+                let raw = text.trim().trim_start_matches(':').trim();
+                let said = raw
+                    .split_once(char::is_whitespace)
+                    .map(|(_, rest)| rest.trim())
+                    .filter(|rest| {
+                        rest.to_lowercase()
+                            .split_whitespace()
+                            .eq(lower.split_whitespace())
+                    })
+                    .map_or(lower.clone(), str::to_string);
+                self.say(&said);
+            }
             Command::City(city) => {
                 // As typed (the parser lower-cases everything): what
                 // follows the first word.
@@ -1104,6 +1145,19 @@ impl App {
         // speaks up for the goal or after a long stretch.
         self.since_input += dt;
         self.energy_asking = (self.energy_asking - dt).max(0.0);
+        // Talking: the words show a while, and the eyes bob on each
+        // syllable.
+        if let Some((_, left)) = &mut self.echo {
+            *left -= dt;
+            if *left <= 0.0 {
+                self.echo = None;
+            }
+        }
+        let loud = sound::speaking() > 0.12;
+        if loud && !self.was_loud {
+            self.mimo.squash(0.12);
+        }
+        self.was_loud = loud;
         if self.focus.is_active() {
             self.personality.engaged();
         }

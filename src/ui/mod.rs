@@ -77,6 +77,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
             canvas.render(stage, buf);
             draw_sleep(buf, stage, anchor, &app.mimo);
             draw_words(buf, stage, anchor, app.personality.words());
+            draw_echo(buf, stage, app.echo());
         }
         View::Playing(running) => {
             let mut canvas = PixelCanvas::new(stage.width, stage.height);
@@ -274,6 +275,34 @@ fn draw_words(buf: &mut Buffer, stage: Rect, anchor: (f32, f32), words: Option<&
     let y = stage.y as f32 + anchor.1 / 2.0 - 1.0;
     let words = crate::lang::words(words);
     put(buf, stage, x.round() as i32, y.round() as i32, words, TEXT);
+}
+
+/// What MIMO was asked to say, centered below it, in two lines at most.
+fn draw_echo(buf: &mut Buffer, stage: Rect, echo: Option<&str>) {
+    let Some(echo) = echo else {
+        return;
+    };
+    let width = stage.width.saturating_sub(4).max(1) as usize;
+    let mut lines: Vec<String> = Vec::new();
+    for word in format!("«{echo}»").split(' ') {
+        match lines.last_mut() {
+            Some(last) if last.chars().count() + 1 + word.chars().count() <= width => {
+                last.push(' ');
+                last.push_str(word);
+            }
+            _ => lines.push(word.chars().take(width).collect()),
+        }
+    }
+    let top = stage.y + stage.height * 4 / 5;
+    for (i, line) in lines.iter().take(2).enumerate() {
+        let y = top + i as u16;
+        if y >= stage.bottom() {
+            break;
+        }
+        let w = line.chars().count() as u16;
+        let x = stage.x + stage.width.saturating_sub(w) / 2;
+        buf.set_stringn(x, y, line, width, style(TEXT));
+    }
 }
 
 fn draw_too_small(buf: &mut Buffer, area: Rect) {
