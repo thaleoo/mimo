@@ -122,6 +122,32 @@ struct Hole {
 }
 
 impl Mole {
+    /// The key the demo presses now: towards a critter that is up (never
+    /// MIMO), and whack it on arrival.
+    pub fn demo_key(&self) -> Option<KeyCode> {
+        if self.phase != Phase::Play {
+            return Some(KeyCode::Char(' '));
+        }
+        let target = self
+            .poppers
+            .iter()
+            .find(|p| p.who != Who::Mimo && p.whackable())?
+            .hole;
+        let (col, row) = (self.cursor % COLS, self.cursor / COLS);
+        let (tcol, trow) = (target % COLS, target / COLS);
+        Some(if tcol < col {
+            KeyCode::Left
+        } else if tcol > col {
+            KeyCode::Right
+        } else if trow < row {
+            KeyCode::Up
+        } else if trow > row {
+            KeyCode::Down
+        } else {
+            KeyCode::Char(' ')
+        })
+    }
+
     /// The score of a round that just ended, once.
     pub fn take_result(&mut self) -> Option<u32> {
         self.result.take()

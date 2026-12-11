@@ -82,6 +82,22 @@ impl Default for Breakout {
 }
 
 impl Breakout {
+    /// The key the demo presses now: launch, then keep the face under the
+    /// ball.
+    pub fn demo_key(&self) -> Option<KeyCode> {
+        if self.phase != Phase::Play {
+            return Some(KeyCode::Char(' '));
+        }
+        let off = self.ball.0 - self.face_x.x;
+        if off.abs() < 2.0 {
+            None
+        } else if off < 0.0 {
+            Some(KeyCode::Left)
+        } else {
+            Some(KeyCode::Right)
+        }
+    }
+
     /// The score of a round that just ended, once.
     pub fn take_result(&mut self) -> Option<u32> {
         self.result.take()

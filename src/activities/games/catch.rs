@@ -87,6 +87,41 @@ impl Default for Catch {
 }
 
 impl Catch {
+    /// The key the demo presses now: under the lowest star or heart, and
+    /// out from under a rock.
+    pub fn demo_key(&self) -> Option<KeyCode> {
+        if self.phase != Phase::Play {
+            return Some(KeyCode::Char(' '));
+        }
+        let x = self.face_x.x;
+        let reach = self.face().extent().0 / 2.0;
+        let rock = self
+            .falling
+            .iter()
+            .filter(|f| f.thing == Thing::Rock && (f.pos.0 - x).abs() < reach + 2.0)
+            .max_by(|a, b| a.pos.1.total_cmp(&b.pos.1));
+        if let Some(rock) = rock {
+            return Some(if rock.pos.0 > x {
+                KeyCode::Left
+            } else {
+                KeyCode::Right
+            });
+        }
+        let goal = self
+            .falling
+            .iter()
+            .filter(|f| f.thing != Thing::Rock)
+            .max_by(|a, b| a.pos.1.total_cmp(&b.pos.1))?;
+        let off = goal.pos.0 - x;
+        if off.abs() < 2.0 {
+            None
+        } else if off < 0.0 {
+            Some(KeyCode::Left)
+        } else {
+            Some(KeyCode::Right)
+        }
+    }
+
     /// The score of a round that just ended, once.
     pub fn take_result(&mut self) -> Option<u32> {
         self.result.take()

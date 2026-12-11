@@ -83,6 +83,15 @@ struct Geometry {
 }
 
 impl Shells {
+    /// The key the demo presses now: wander along the cups, then lift one.
+    pub fn demo_key(&self) -> Option<KeyCode> {
+        match self.phase {
+            Phase::Guess(_) if fastrand::bool() => Some(KeyCode::Right),
+            Phase::Guess(_) => Some(KeyCode::Enter),
+            _ => None,
+        }
+    }
+
     /// The score of a round that just ended, once.
     pub fn take_result(&mut self) -> Option<u32> {
         self.result.take()

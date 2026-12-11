@@ -114,6 +114,34 @@ impl Default for Runner {
 }
 
 impl Runner {
+    /// The key the demo presses now: jump cables and duck bugs as they get
+    /// close.
+    pub fn demo_key(&self) -> Option<KeyCode> {
+        match self.phase {
+            Phase::Ready => return Some(KeyCode::Char(' ')),
+            Phase::Over(t) if t > 0.6 => return Some(KeyCode::Char(' ')),
+            Phase::Over(_) => return None,
+            Phase::Running => {}
+        }
+        let body = self.body();
+        let next = self
+            .obstacles
+            .iter()
+            .filter(|o| o.bounds().1 > body.0)
+            .min_by(|a, b| a.bounds().0.total_cmp(&b.bounds().0))?;
+        let gap = next.bounds().0 - body.1;
+        match *next {
+            Obstacle::Cable { width, .. } => {
+                let to_center = gap + (body.1 - body.0) / 2.0 + width / 2.0;
+                (to_center < self.speed * AIRTIME / 2.0 && self.lift <= 0.0)
+                    .then_some(KeyCode::Char(' '))
+            }
+            Obstacle::Bug { .. } => {
+                (gap < self.speed * 0.3 && !self.ducking()).then_some(KeyCode::Down)
+            }
+        }
+    }
+
     /// The score of a round that just ended, once.
     pub fn take_result(&mut self) -> Option<u32> {
         self.result.take()

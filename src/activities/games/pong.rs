@@ -83,6 +83,22 @@ struct Geometry {
 }
 
 impl Pong {
+    /// The key the demo presses now: the paddle follows the ball; after a
+    /// match, another.
+    pub fn demo_key(&self) -> Option<KeyCode> {
+        if self.winner.is_some() {
+            return Some(KeyCode::Enter);
+        }
+        let off = self.ball.1 - self.player_y;
+        if off.abs() < 1.5 {
+            None
+        } else if off < 0.0 {
+            Some(KeyCode::Up)
+        } else {
+            Some(KeyCode::Down)
+        }
+    }
+
     /// The score of a round that just ended, once.
     pub fn take_result(&mut self) -> Option<u32> {
         self.result.take()

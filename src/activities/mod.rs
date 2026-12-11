@@ -288,6 +288,20 @@ impl Activity {
         }
     }
 
+    /// The key a game's demo would press now; `None` for screensavers.
+    pub fn demo_key(&self) -> Option<KeyCode> {
+        match self {
+            Activity::Simon(a) => a.demo_key(),
+            Activity::Shells(a) => a.demo_key(),
+            Activity::Mole(a) => a.demo_key(),
+            Activity::Breakout(a) => a.demo_key(),
+            Activity::Catch(a) => a.demo_key(),
+            Activity::Runner(a) => a.demo_key(),
+            Activity::Pong(a) => a.demo_key(),
+            _ => None,
+        }
+    }
+
     /// The score of a game round that just ended, once.
     pub fn take_result(&mut self) -> Option<u32> {
         match self {
@@ -531,5 +545,43 @@ mod tests {
         }
         let total = Hall::Screensavers.kinds().len() + Hall::Games.kinds().len();
         assert_eq!(total, 15, "a kind is missing from its hall");
+    }
+
+    #[test]
+    fn every_game_plays_itself() {
+        use crate::mimo::personality::Personality;
+        for &kind in Hall::Games.kinds() {
+            fastrand::seed(7);
+            let (mut mimo, mut p) = (Mimo::default(), Personality::default());
+            let mut activity = Activity::new(kind);
+            let (dt, mut clock, mut played) = (1.0 / 30.0, 0.0, false);
+            for _ in 0..(30 * 20) {
+                let world = World {
+                    mimo: &mut mimo,
+                    personality: &mut p,
+                    size: (80.0, 40.0),
+                };
+                activity.update(dt, world);
+                clock += dt;
+                if clock >= 0.12 {
+                    clock = 0.0;
+                    if let Some(key) = activity.demo_key() {
+                        let world = World {
+                            mimo: &mut mimo,
+                            personality: &mut p,
+                            size: (80.0, 40.0),
+                        };
+                        activity.on_key(key, world);
+                    }
+                }
+                played |= activity.take_result().is_some() || activity.open_score().is_some();
+            }
+            assert!(played, "{kind:?} never got going on its own");
+        }
+    }
+
+    #[test]
+    fn screensavers_have_no_pilot() {
+        assert_eq!(Activity::new(Kind::Aquarium).demo_key(), None);
     }
 }

@@ -102,6 +102,20 @@ impl Default for Simon {
 }
 
 impl Simon {
+    /// The key the demo presses now: the right answer, or play again.
+    pub fn demo_key(&self) -> Option<KeyCode> {
+        match self.phase {
+            Phase::Listen { step } => Some(match self.sequence[step] {
+                Dir::Up => KeyCode::Up,
+                Dir::Down => KeyCode::Down,
+                Dir::Left => KeyCode::Left,
+                Dir::Right => KeyCode::Right,
+            }),
+            Phase::Over => Some(KeyCode::Enter),
+            _ => None,
+        }
+    }
+
     /// The score of a round that just ended, once.
     pub fn take_result(&mut self) -> Option<u32> {
         self.result.take()
