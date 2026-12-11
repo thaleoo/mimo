@@ -158,6 +158,7 @@ const KINDS: &[(Kind, &[&str])] = &[
             "voyage", "space", "universe", "viaje", "espacio", "universo",
         ],
     ),
+    (Kind::Snake, &["snake", "serpiente", "culebra", "culebrita"]),
     (Kind::Dvd, &["dvd"]),
     (Kind::Simon, &["simon", "follow", "ojos"]),
     (Kind::Shells, &["shells", "shell", "trile", "vasos"]),
@@ -478,7 +479,7 @@ mod tests {
                 assert_eq!(parse(name), Some(Command::Play(*kind)));
             }
         }
-        assert_eq!(KINDS.len(), 14, "every activity has a name");
+        assert_eq!(KINDS.len(), 15, "every activity has a name");
     }
 
     #[test]

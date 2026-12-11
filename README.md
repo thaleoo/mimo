@@ -16,15 +16,32 @@ breathing. It speaks English and Spanish.
 
 ## Install
 
+Linux, macOS and Windows. Whichever way you pick, the command is `mimo`.
+
 ```sh
+# Linux and macOS
+curl -LsSf https://github.com/thaleoo/mimo/releases/latest/download/mimo-pet-installer.sh | sh
+
+# Windows (PowerShell)
+powershell -c "irm https://github.com/thaleoo/mimo/releases/latest/download/mimo-pet-installer.ps1 | iex"
+
+# Homebrew
+brew install thaleoo/tap/mimo-pet
+
+# Arch
+yay -S mimo-pet-bin
+
+# Rust: a prebuilt binary, or build it yourself
+cargo binstall mimo-pet
 cargo install mimo-pet
-mimo
 ```
 
-The crate is called `mimo-pet` because `mimo` was taken, but the command
-is `mimo`. You need Rust 1.88 or newer.
+Or grab the archive for your system from the
+[releases](https://github.com/thaleoo/mimo/releases). The package is
+called `mimo-pet` because `mimo` was taken.
 
-On Linux the sound needs the ALSA headers to compile:
+Building it yourself needs Rust 1.88 or newer, and on Linux the ALSA
+headers for the sound:
 
 ```sh
 sudo apt install libasound2-dev     # Debian, Ubuntu
@@ -70,8 +87,15 @@ rocks, and eye pong against mimo itself. Or press `m` and let it choose.
 
 The screensavers are calmer: fireflies, an aquarium you can feed, a night
 sky where you can make a wish, rain with thunder, snow that piles up on
-its eyes, a trip through space, and the old dvd logo. When you leave mimo
-alone for a while it puts one on by itself.
+its eyes, a trip through space, the old dvd logo, and snake, which mimo
+plays by itself. When you leave mimo alone for a while it puts one on.
+
+![snake](assets/snake.gif)
+
+In snake, mimo's eyes are the head and it plans its way to the food so
+it doesn't box itself in. It still crashes now and then, and looks
+confused about it. Press an arrow and you're steering; let go for a few
+seconds and mimo takes over again.
 
 | | |
 |---|---|

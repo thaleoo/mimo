@@ -17,6 +17,7 @@ pub mod runner;
 pub mod shells;
 pub mod simon;
 pub mod slide;
+pub mod snake;
 pub mod snow;
 pub mod voyage;
 
@@ -43,6 +44,7 @@ use rain::Rain;
 use runner::Runner;
 use shells::Shells;
 use simon::Simon;
+use snake::Snake;
 use snow::Snow;
 use voyage::Voyage;
 
@@ -71,6 +73,7 @@ impl Hall {
                 Kind::Rain,
                 Kind::Snow,
                 Kind::Voyage,
+                Kind::Snake,
                 Kind::Dvd,
             ],
             Hall::Games => &[
@@ -94,6 +97,7 @@ pub enum Kind {
     Rain,
     Snow,
     Voyage,
+    Snake,
     Dvd,
     Simon,
     Shells,
@@ -107,13 +111,14 @@ pub enum Kind {
 impl Kind {
     /// The screensaver MIMO puts on by itself. At night it prefers the sky.
     pub fn pick_screensaver(night: bool) -> Kind {
-        let weights: [(Kind, f32); 7] = [
+        let weights: [(Kind, f32); 8] = [
             (Kind::Fireflies, if night { 3.0 } else { 2.0 }),
             (Kind::Aquarium, 2.0),
             (Kind::Night, if night { 4.0 } else { 0.5 }),
             (Kind::Rain, 1.5),
             (Kind::Snow, 1.0),
             (Kind::Voyage, if night { 3.0 } else { 2.0 }),
+            (Kind::Snake, if night { 1.0 } else { 2.0 }),
             (Kind::Dvd, if night { 0.5 } else { 1.5 }),
         ];
         let total: f32 = weights.iter().map(|(_, w)| w).sum();
@@ -135,6 +140,7 @@ impl Kind {
             | Kind::Rain
             | Kind::Snow
             | Kind::Voyage
+            | Kind::Snake
             | Kind::Dvd => Hall::Screensavers,
             Kind::Simon
             | Kind::Shells
@@ -154,6 +160,7 @@ impl Kind {
             Kind::Rain => tr("rain", "lluvia"),
             Kind::Snow => tr("snow", "nieve"),
             Kind::Voyage => tr("voyage", "viaje"),
+            Kind::Snake => tr("snake", "serpiente"),
             Kind::Dvd => "dvd",
             Kind::Simon => tr("follow the eyes", "sigue los ojos"),
             Kind::Shells => tr("shell game", "trile"),
@@ -175,6 +182,7 @@ impl Kind {
             Kind::Rain => tr("mind the thunder", "ojo con el trueno"),
             Kind::Snow => tr("snow on its eyes", "nieve en los ojos"),
             Kind::Voyage => tr("planets and more", "planetas y más"),
+            Kind::Snake => tr("mimo plays, or you", "juega mimo, o tú"),
             Kind::Dvd => tr("aim for a corner", "busca la esquina"),
             Kind::Simon => tr("repeat its looks", "repite sus miradas"),
             Kind::Shells => tr("find the ball", "encuentra la bola"),
@@ -202,6 +210,7 @@ pub enum Activity {
     Rain(Rain),
     Snow(Snow),
     Voyage(Voyage),
+    Snake(Snake),
     Dvd(Dvd),
     Simon(Simon),
     Shells(Shells),
@@ -221,6 +230,7 @@ impl Activity {
             Kind::Rain => Activity::Rain(Rain::default()),
             Kind::Snow => Activity::Snow(Snow::default()),
             Kind::Voyage => Activity::Voyage(Voyage::default()),
+            Kind::Snake => Activity::Snake(Snake::default()),
             Kind::Dvd => Activity::Dvd(Dvd::default()),
             Kind::Simon => Activity::Simon(Simon::default()),
             Kind::Shells => Activity::Shells(Shells::default()),
@@ -240,6 +250,7 @@ impl Activity {
             Activity::Rain(_) => Kind::Rain,
             Activity::Snow(_) => Kind::Snow,
             Activity::Voyage(_) => Kind::Voyage,
+            Activity::Snake(_) => Kind::Snake,
             Activity::Dvd(_) => Kind::Dvd,
             Activity::Simon(_) => Kind::Simon,
             Activity::Shells(_) => Kind::Shells,
@@ -259,6 +270,7 @@ impl Activity {
             Activity::Rain(a) => a.update(dt, world),
             Activity::Snow(a) => a.update(dt, world),
             Activity::Voyage(a) => a.update(dt, world),
+            Activity::Snake(a) => a.update(dt, world),
             Activity::Dvd(a) => a.update(dt, world),
             Activity::Simon(a) => a.update(dt, world),
             Activity::Shells(a) => a.update(dt, world),
@@ -295,6 +307,7 @@ impl Activity {
                 key == KeyCode::Char(' ')
             }
             Activity::Aquarium(a) => a.on_key(key),
+            Activity::Snake(a) => a.on_key(key),
             Activity::Simon(a) => a.on_key(key, world),
             Activity::Shells(a) => a.on_key(key, world),
             Activity::Mole(a) => a.on_key(key, world),
@@ -313,6 +326,7 @@ impl Activity {
             | Activity::Rain(_)
             | Activity::Snow(_)
             | Activity::Voyage(_)
+            | Activity::Snake(_)
             | Activity::Dvd(_) => false,
             Activity::Aquarium(a) => a.on_mouse(pointer, at),
             Activity::Simon(a) => a.on_mouse(pointer, at, world),
@@ -334,6 +348,7 @@ impl Activity {
             Activity::Rain(a) => a.draw(canvas, mimo),
             Activity::Snow(a) => a.draw(canvas, mimo),
             Activity::Voyage(a) => a.draw(canvas, mimo),
+            Activity::Snake(a) => a.draw(canvas, mimo),
             Activity::Dvd(a) => a.draw(canvas, mimo),
             Activity::Simon(a) => a.draw(canvas, mimo),
             Activity::Shells(a) => a.draw(canvas, mimo),
@@ -355,6 +370,7 @@ impl Activity {
             Activity::Catch(a) => a.draw_text(buf, stage),
             Activity::Runner(a) => a.draw_text(buf, stage),
             Activity::Pong(a) => a.draw_text(buf, stage),
+            Activity::Snake(a) => a.draw_text(buf, stage),
             Activity::Fireflies(_)
             | Activity::Aquarium(_)
             | Activity::Night(_)
@@ -374,6 +390,7 @@ impl Activity {
                 n => format!("dvd · {n} {}", tr("corners", "esquinas")),
             },
             Activity::Voyage(a) => a.status(),
+            Activity::Snake(a) => a.status(),
             Activity::Mole(a) => a.status(),
             other => other.kind().name().to_string(),
         }
@@ -394,6 +411,8 @@ impl Activity {
                 (tr("space", "espacio"), tr("fly on", "seguir")),
                 ("←→", tr("next", "siguiente")),
             ],
+            Activity::Snake(a) if a.yours() => vec![("←↑↓→", tr("steer", "manejar"))],
+            Activity::Snake(_) => vec![("←↑↓→", tr("take over", "tomar el control"))],
             Activity::Simon(_) => vec![
                 ("←→↑↓", tr("repeat", "repetir")),
                 ("enter", tr("again", "otra vez")),
@@ -477,6 +496,6 @@ mod tests {
             }
         }
         let total = Hall::Screensavers.kinds().len() + Hall::Games.kinds().len();
-        assert_eq!(total, 14, "a kind is missing from its hall");
+        assert_eq!(total, 15, "a kind is missing from its hall");
     }
 }

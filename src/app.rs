@@ -297,9 +297,12 @@ impl App {
             Kind::Pong | Kind::Simon | Kind::Runner | Kind::Breakout => Expression::Excited,
             Kind::Mole | Kind::Shells => Expression::Mischievous,
             Kind::Catch => Expression::Happy,
-            Kind::Fireflies | Kind::Aquarium | Kind::Night | Kind::Snow | Kind::Voyage => {
-                Expression::Curious
-            }
+            Kind::Fireflies
+            | Kind::Aquarium
+            | Kind::Night
+            | Kind::Snow
+            | Kind::Voyage
+            | Kind::Snake => Expression::Curious,
             Kind::Rain => Expression::Sleepy,
         };
         self.personality.feel(feeling, 1.2);
