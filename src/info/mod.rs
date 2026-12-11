@@ -1,12 +1,17 @@
 //! The info room: tabs with useful things to glance at (how the computer
 //! is doing, the weather), with MIMO's own take on each.
 
+pub mod health;
+pub mod net;
+pub mod repo;
+pub mod weather;
+
 use ratatui::crossterm::event::KeyCode;
 
-use crate::health::Health;
 use crate::lang::tr;
 use crate::mimo::Expression;
-use crate::weather::{self, Sky, Weather};
+use health::Health;
+use weather::{Sky, Weather};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -213,8 +218,8 @@ pub fn focus_take(state: crate::focus::State, lasted: u32) -> (&'static str, Exp
 }
 
 /// What MIMO makes of the repository.
-pub fn repo_take(state: &crate::repo::State) -> Option<(&'static str, Expression)> {
-    use crate::repo::State;
+pub fn repo_take(state: &crate::info::repo::State) -> Option<(&'static str, Expression)> {
+    use crate::info::repo::State;
     let repo = match state {
         State::Unknown => return None,
         State::None => {
@@ -288,7 +293,7 @@ pub fn today_take(done: u32, goal: Option<u32>, active: bool) -> (&'static str, 
 }
 
 /// What MIMO makes of the network test.
-pub fn network_take(report: &crate::net::Report) -> (&'static str, Expression) {
+pub fn network_take(report: &crate::info::net::Report) -> (&'static str, Expression) {
     match report.best() {
         None => (
             tr("is the internet there?", "¿hay internet?"),
@@ -386,7 +391,7 @@ pub fn icon(sky: Sky) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::health::Battery;
+    use crate::info::health::Battery;
 
     #[test]
     fn tabs_wrap_around_and_space_acts() {
