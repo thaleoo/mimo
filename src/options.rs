@@ -85,7 +85,7 @@ impl Options {
     /// Changes the selected row: `step` moves a slider, 0 toggles a switch
     /// (and on a slider, wraps around from the top).
     pub fn adjust(&mut self, settings: &mut Settings, step: i8) -> bool {
-        let before = *settings;
+        let before = settings.clone();
         let flip = |on: &mut bool| {
             *on = match step {
                 0 => !*on,

@@ -9,7 +9,9 @@ use crate::bar::{Bar, BarKey};
 use crate::command::{self, Command};
 use crate::events::{Input, Mouse, Pointer};
 use crate::focus::{self, Focus};
+use crate::health::{self, Sampler};
 use crate::home::Home;
+use crate::info::{self as info_room, Info, Tab};
 use crate::lang::{self, tr};
 use crate::menu::Menu;
 use crate::mimo::personality::{Personality, Wish};
@@ -18,9 +20,11 @@ use crate::options::{Options, Row};
 use crate::settings::Settings;
 use crate::sound::{self, Sfx};
 use crate::ui;
+use crate::ui::info::InfoLayout;
 use crate::ui::menu::MenuLayout;
 use crate::ui::options::OptionsLayout;
 use crate::ui::outfit::{Hat, Helmet, Outfit};
+use crate::weather::{self, Service, Sky};
 
 /// An activity in progress, and whether MIMO started it on its own.
 pub struct Running {
@@ -39,6 +43,8 @@ pub enum View {
     Playing(Running),
     /// Sound and other preferences.
     Options(Options),
+    /// Things to glance at: the computer, the weather.
+    Info(Info),
 }
 
 pub struct App {
@@ -67,6 +73,11 @@ pub struct App {
     /// Effective time today, and seconds since you last touched MIMO.
     pub focus: Focus,
     since_input: f32,
+    /// How the computer is doing, and the weather.
+    pub health: Sampler,
+    pub weather: Service,
+    /// MIMO's last take on the info tab, to react when it changes.
+    take: Option<&'static str>,
 }
 
 impl Default for App {
@@ -90,6 +101,9 @@ impl Default for App {
             wardrobe_in: 0.0,
             focus: Focus::default(),
             since_input: 0.0,
+            health: Sampler::default(),
+            weather: Service::new("", false),
+            take: None,
         }
     }
 }
@@ -99,7 +113,7 @@ impl App {
     pub fn with_settings(settings: Settings) -> App {
         lang::set(settings.lang);
         App {
-            settings,
+            settings: settings.clone(),
             persist: true,
             // Some days it is already dressed up when you arrive.
             wardrobe: if fastrand::f32() < 0.35 {
@@ -109,6 +123,7 @@ impl App {
             },
             wardrobe_in: crate::anim::random(300.0, 900.0),
             focus: Focus::load(Local::now()),
+            weather: Service::new(&settings.city, true),
             ..App::default()
         }
     }
@@ -163,6 +178,17 @@ impl App {
     pub fn open(&mut self, hall: Hall) {
         self.leave();
         self.view = View::Menu(Menu::new(hall));
+    }
+
+    pub fn open_info(&mut self, tab: Tab) {
+        self.leave();
+        self.take = None;
+        self.view = View::Info(Info::new(tab));
+    }
+
+    /// Today's date, for things like the moon.
+    pub fn today(&self) -> chrono::NaiveDate {
+        self.now.date_naive()
     }
 
     pub fn open_options(&mut self) {
@@ -285,6 +311,7 @@ impl App {
             KeyCode::Char('2') => self.open(Hall::Screensavers),
             KeyCode::Char('3') => self.open(Hall::Games),
             KeyCode::Char('4') => self.open_options(),
+            KeyCode::Char('5') => self.open_info(Tab::Health),
             KeyCode::Char(':') => self.open_bar(),
             KeyCode::Char('f') if matches!(self.view, View::Home | View::Menu(_)) => {
                 self.toggle_focus()
@@ -645,6 +672,35 @@ impl App {
                     self.personality.feel(Expression::Confused, 1.0);
                 }
             }
+            Command::Info(tab) => self.open_info(tab.unwrap_or(Tab::Health)),
+            Command::City(city) => {
+                // As typed (the parser lower-cases everything): what
+                // follows the first word.
+                let city = city.map(|lower| {
+                    let raw = text.trim().trim_start_matches(':').trim();
+                    raw.split_once(char::is_whitespace)
+                        .map(|(_, rest)| rest.trim())
+                        .filter(|rest| rest.to_lowercase() == lower)
+                        .map_or(lower.clone(), str::to_string)
+                });
+                self.settings.city = city.clone().unwrap_or_default();
+                self.apply_settings();
+                self.weather.set_city(&self.settings.city);
+                let text = match city {
+                    Some(city) => format!(
+                        "{} {city}…",
+                        tr("asking the weather in", "preguntando el clima en")
+                    ),
+                    None => tr("no city · weather off", "sin ciudad · clima apagado").to_string(),
+                };
+                self.notify(text, 2.5);
+                if self.settings.city.is_empty() {
+                    self.personality.feel(Expression::Neutral, 1.0);
+                } else {
+                    self.open_info(Tab::Weather);
+                    self.personality.feel(Expression::Curious, 1.2);
+                }
+            }
             Command::Help => {
                 // Help keeps the bar open, to try something right away.
                 self.bar.open();
@@ -667,6 +723,12 @@ impl App {
                 if let Some(kind) = chosen {
                     sound::cue(Sfx::Choose);
                     self.play(kind, false);
+                }
+            }
+            View::Info(info) => {
+                if info.on_key(code) {
+                    sound::cue(Sfx::Tick);
+                    self.take = None;
                 }
             }
             View::Options(_) if code == KeyCode::Char('n') && self.settings.music => {
@@ -766,6 +828,17 @@ impl App {
                     _ => {}
                 }
             }
+            View::Info(info) => {
+                self.personality.on_input(&mut self.mimo);
+                let tab = InfoLayout::new(stage).tab_at(mouse.column, mouse.row);
+                if let (Some(tab), Pointer::Press) = (tab, mouse.kind)
+                    && tab != info.tab
+                {
+                    info.tab = tab;
+                    self.take = None;
+                    sound::cue(Sfx::Tick);
+                }
+            }
             View::Options(options) => {
                 self.personality.on_input(&mut self.mimo);
                 let layout = OptionsLayout::new(stage);
@@ -816,6 +889,8 @@ impl App {
             View::Home => true,
             View::Menu(menu) => !menu.is_choosing(),
             View::Options(_) => true,
+            // Left open as a little dashboard: MIMO doesn't wander off.
+            View::Info(_) => false,
             View::Playing(_) => false,
         };
         if let Some(wish) = self.personality.take_wish()
@@ -886,6 +961,26 @@ impl App {
             None => {}
         }
 
+        // The computer and the weather, kept up to date in the background.
+        self.weather.update(dt);
+        match self.health.update(dt) {
+            Some(health::Change::PluggedIn) => {
+                self.personality.feel(Expression::Happy, 1.5);
+                self.personality.speak("hehe", 1.0);
+                self.notify(tr("charging · thanks", "cargando · gracias"), 2.5);
+            }
+            Some(health::Change::Unplugged) => self.personality.feel(Expression::Curious, 1.0),
+            Some(health::Change::BatteryLow) => {
+                self.personality.feel(Expression::Sleepy, 2.0);
+                self.notify(
+                    tr("battery's low · charger?", "batería baja · ¿cargador?"),
+                    6.0,
+                );
+            }
+            Some(health::Change::Busy) => self.personality.feel(Expression::Surprised, 1.2),
+            None => {}
+        }
+
         // Now and then MIMO changes clothes, while you aren't looking.
         self.wardrobe_in -= dt;
         if self.wardrobe_in <= 0.0 && !matches!(self.view, View::Home) {
@@ -923,6 +1018,20 @@ impl App {
             View::Options(options) => {
                 let (x, y) = OptionsLayout::new(self.stage).gaze_to(options.selected);
                 self.mimo.look(x, y);
+            }
+            View::Info(info) => {
+                // MIMO reads along, and reacts when its take changes.
+                self.mimo.look(0.0, 0.8);
+                let take = match info.tab {
+                    Tab::Health => Some(info_room::health_take(&self.health.health)),
+                    Tab::Weather => self.weather.weather().map(info_room::weather_take),
+                };
+                if let Some((text, feeling)) = take
+                    && self.take != Some(text)
+                {
+                    self.take = Some(text);
+                    self.personality.feel(feeling, 1.6);
+                }
             }
             View::Playing(running) => {
                 let world = World {
@@ -963,7 +1072,21 @@ impl App {
                 };
             }
             View::Home => true,
-            View::Menu(_) | View::Options(_) => false,
+            View::Info(info) if info.tab == Tab::Weather => {
+                // Dressed for the weather it is reading about.
+                if let Some(w) = self.weather.weather() {
+                    let t = w.now.temperature;
+                    match weather::sky(w.now.code) {
+                        Sky::Rain | Sky::Storm => return Outfit::NONE.with_hat(Hat::Sou),
+                        Sky::Snow => return Outfit::winter(),
+                        _ if t <= 10.0 => return Outfit::winter(),
+                        Sky::Clear if t >= 26.0 => return Outfit::NONE.with_hat(Hat::Cap),
+                        _ => {}
+                    }
+                }
+                false
+            }
+            View::Menu(_) | View::Options(_) | View::Info(_) => false,
         };
         if at_home && self.personality.is_asleep() {
             return self.wardrobe.with_hat(Hat::Nightcap);
@@ -1007,6 +1130,7 @@ impl App {
             View::Menu(menu) => format!("{mood} · {}", menu.hall.label()),
             View::Playing(running) => format!("{mood} · {}", running.activity.status()),
             View::Options(_) => format!("{mood} · {}", tr("settings", "ajustes")),
+            View::Info(info) => format!("{mood} · {}", info.tab.label()),
         }
     }
 
@@ -1018,6 +1142,7 @@ impl App {
                 ("2", tr("screensavers", "salvapantallas")),
                 ("3", tr("games", "juegos")),
                 ("4", tr("settings", "ajustes")),
+                ("5", "info"),
                 (":", tr("commands", "comandos")),
                 (
                     "f",
@@ -1035,6 +1160,11 @@ impl App {
                 ("←→", tr("choose", "elegir")),
                 ("enter", tr("go", "ir")),
                 ("m", tr("mimo picks", "mimo elige")),
+                ("esc", tr("back", "volver")),
+                ("q", tr("quit", "salir")),
+            ],
+            View::Info(_) => vec![
+                ("←→", tr("tabs", "pestañas")),
                 ("esc", tr("back", "volver")),
                 ("q", tr("quit", "salir")),
             ],

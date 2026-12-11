@@ -2,6 +2,7 @@
 
 pub mod canvas;
 pub mod eyes;
+pub mod info;
 pub mod menu;
 pub mod noise;
 pub mod options;
@@ -66,6 +67,15 @@ pub fn draw(frame: &mut Frame, app: &App) {
             options,
             &app.settings,
             crate::sound::available(),
+            &app.mimo,
+        ),
+        View::Info(info) => info::draw(
+            buf,
+            stage,
+            info,
+            &app.health.health,
+            &app.weather,
+            app.today(),
             &app.mimo,
         ),
         View::Home => {

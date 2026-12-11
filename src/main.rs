@@ -7,7 +7,9 @@ mod bar;
 mod command;
 mod events;
 mod focus;
+mod health;
 mod home;
+mod info;
 mod lang;
 mod menu;
 mod mimo;
@@ -15,6 +17,7 @@ mod options;
 mod settings;
 mod sound;
 mod ui;
+mod weather;
 
 use std::io::{self, stdout};
 use std::sync::atomic::{AtomicI32, Ordering};

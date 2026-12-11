@@ -35,6 +35,10 @@ pub enum Command {
     Week,
     /// Yes or no, to MIMO's question after a long silence.
     Answer(bool),
+    /// The info room, on one of its tabs.
+    Info(Option<crate::info::Tab>),
+    /// Where to ask the weather for; `None` stops asking.
+    City(Option<String>),
     Help,
     Quit,
 }
@@ -66,6 +70,10 @@ const WORDS: &[(&str, &str)] = &[
     ("goal", "meta"),
     ("today", "hoy"),
     ("week", "semana"),
+    ("info", "info"),
+    ("computer", "equipo"),
+    ("weather", "clima"),
+    ("city", "ciudad"),
     ("quit", "salir"),
 ];
 
@@ -96,6 +104,9 @@ fn canonical(word: &str) -> &str {
         "meta" | "objetivo" => "goal",
         "hoy" => "today",
         "semana" => "week",
+        "equipo" | "sistema" | "pc" => "computer",
+        "clima" | "tiempo" => "weather",
+        "ciudad" => "city",
         "salir" | "chao" | "adiós" | "adios" => "quit",
         "sí" | "si" | "encender" => "on",
         "apagar" | "no" => "off",
@@ -143,10 +154,10 @@ pub fn help() -> &'static str {
     tr(
         "home · games · screensavers · settings · play <name> · random · \
 music · next · volume <0-10> · mute · focus [label] · pause · goal 4h · today · week · \
-sleep · pet · dress · quit",
+info · weather · city <name> · sleep · pet · dress · quit",
         "inicio · juegos · salvapantallas · ajustes · jugar <nombre> · azar · \
 música · siguiente · volumen <0-10> · silencio · enfoque [etiqueta] · pausa · meta 4h · \
-hoy · semana · dormir · acariciar · vestir · salir",
+hoy · semana · info · clima · ciudad <nombre> · dormir · acariciar · vestir · salir",
     )
 }
 
@@ -225,6 +236,13 @@ pub fn parse(text: &str) -> Option<Command> {
             time => Command::Goal(Some(crate::focus::parse_duration(time)?)),
         },
         "today" if alone => Command::Today,
+        "info" if alone => Command::Info(None),
+        "computer" | "system" | "health" if alone => Command::Info(Some(crate::info::Tab::Health)),
+        "weather" | "forecast" if alone => Command::Info(Some(crate::info::Tab::Weather)),
+        "city" if !alone => match rest {
+            ["off"] | ["none"] => Command::City(None),
+            words => Command::City(Some(words.join(" "))),
+        },
         "week" if alone => Command::Week,
         "on" | "yes" if alone => Command::Answer(true),
         "off" if alone => Command::Answer(false),
@@ -334,6 +352,15 @@ mod tests {
         assert_eq!(parse("pausa"), Some(Command::Pause));
         assert_eq!(parse("sí"), Some(Command::Answer(true)));
         assert_eq!(parse("no"), Some(Command::Answer(false)));
+        assert_eq!(
+            parse("ciudad San José"),
+            Some(Command::City(Some("san josé".into())))
+        );
+        assert_eq!(parse("ciudad no"), Some(Command::City(None)));
+        assert_eq!(
+            parse("clima"),
+            Some(Command::Info(Some(crate::info::Tab::Weather)))
+        );
     }
 
     #[test]
@@ -380,6 +407,7 @@ mod tests {
                     "volume" => format!("{word} 5"),
                     "sound" => format!("{word} sí"),
                     "goal" => format!("{word} 2h"),
+                    "city" => format!("{word} lima"),
                     _ => word.to_string(),
                 };
                 assert!(parse(&text).is_some(), "{text}");

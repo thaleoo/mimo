@@ -32,6 +32,7 @@ Best in a terminal with truecolor (it falls back to 256 colors when
 | ------------ | ------------ | ----------------------------------------- |
 | anywhere     | `1` `2` `3`  | home, screensavers, games                 |
 |              | `4`          | settings                                  |
+|              | `5`          | info: computer and weather                |
 |              | `:`          | command bar                               |
 |              | `esc`        | one step back                             |
 |              | `q`          | quit                                      |
@@ -55,6 +56,21 @@ click a card; in Pong your paddle follows the pointer; in the aquarium a
 click drops a snack where you click.
 
 MIMO also notices when you come back to its terminal window after a while.
+
+## Info
+
+`5` (or `:info`) opens a room with tabs to glance at, and MIMO's own take
+on each:
+
+- **Computer:** system, uptime, CPU, memory, disk, battery and
+  temperature, read locally from `/proc` and `/sys` (Linux). MIMO reacts
+  anywhere when you plug in the charger or the battery runs low.
+- **Weather:** `:city Bogotá` (or `:ciudad …`) and MIMO shows the weather
+  now and for three days, sunrise and sunset, from
+  [Open-Meteo](https://open-meteo.com) (free, no account). Only the city's
+  name is sent, at most every 30 minutes, and only once you set one;
+  `:city off` stops it. MIMO dresses for it. The moon's phase is worked out
+  locally, city or not.
 
 ## Focus
 

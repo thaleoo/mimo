@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use crate::lang::Lang;
 use crate::sound::Mix;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     /// The master switch.
     pub sound: bool,
@@ -19,6 +19,8 @@ pub struct Settings {
     /// 0..=10.
     pub music_volume: u8,
     pub lang: Lang,
+    /// Where to ask the weather for; empty means never ask.
+    pub city: String,
 }
 
 impl Default for Settings {
@@ -32,6 +34,7 @@ impl Default for Settings {
             music: false,
             music_volume: 5,
             lang: Lang::En,
+            city: String::new(),
         }
     }
 }
@@ -109,6 +112,7 @@ impl Settings {
                 ("clicks", Some(on)) => settings.clicks = on,
                 ("effects", Some(on)) => settings.effects = on,
                 ("music", Some(on)) => settings.music = on,
+                ("city", _) => settings.city = value.to_string(),
                 ("lang", _) => {
                     if let Some(lang) = Lang::from_code(value) {
                         settings.lang = lang;
@@ -130,10 +134,10 @@ impl Settings {
         settings
     }
 
-    fn to_text(self) -> String {
+    fn to_text(&self) -> String {
         let flag = |on: bool| if on { "on" } else { "off" };
         format!(
-            "# mimo settings\nsound = {}\nvolume = {}\nvoice = {}\nclicks = {}\neffects = {}\nmusic = {}\nmusic_volume = {}\nlang = {}\n",
+            "# mimo settings\nsound = {}\nvolume = {}\nvoice = {}\nclicks = {}\neffects = {}\nmusic = {}\nmusic_volume = {}\nlang = {}\ncity = {}\n",
             flag(self.sound),
             self.volume,
             flag(self.voice),
@@ -142,6 +146,7 @@ impl Settings {
             flag(self.music),
             self.music_volume,
             self.lang.code(),
+            self.city,
         )
     }
 }
@@ -161,6 +166,7 @@ mod tests {
             music: true,
             music_volume: 8,
             lang: Lang::Es,
+            city: "Medellín".into(),
         };
         assert_eq!(Settings::parse(&settings.to_text()), settings);
     }
