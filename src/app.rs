@@ -170,6 +170,11 @@ impl App {
             Input::Focus(gained) => self.personality.on_focus(&mut self.mimo, gained),
             // The stage size is taken from each drawn frame.
             Input::Resize => {}
+            Input::Release(key) => {
+                if let View::Playing(running) = &mut self.view {
+                    running.activity.on_release(key.code);
+                }
+            }
         }
     }
 

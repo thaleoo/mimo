@@ -11,6 +11,8 @@ use ratatui::crossterm::event::{
 #[derive(Clone, Copy, Debug)]
 pub enum Input {
     Key(KeyEvent),
+    /// A key came up (only with the kitty keyboard protocol).
+    Release(KeyEvent),
     Mouse(Mouse),
     /// The terminal window gained (`true`) or lost focus.
     Focus(bool),
@@ -44,7 +46,8 @@ pub fn poll(timeout: Duration) -> io::Result<Vec<Input>> {
     }
     loop {
         let input = match event::read()? {
-            Event::Key(key) if key.kind != KeyEventKind::Release => Some(Input::Key(key)),
+            Event::Key(key) if key.kind == KeyEventKind::Release => Some(Input::Release(key)),
+            Event::Key(key) => Some(Input::Key(key)),
             Event::Mouse(mouse) => pointer(mouse).map(Input::Mouse),
             Event::FocusGained => Some(Input::Focus(true)),
             Event::FocusLost => Some(Input::Focus(false)),

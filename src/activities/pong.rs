@@ -32,6 +32,7 @@ pub struct Pong {
     /// Paddle centers (y) and where the player wants theirs to be.
     player_y: f32,
     player_target: f32,
+    hold: super::hold::Hold,
     mimo_y: f32,
     ball: (f32, f32),
     velocity: (f32, f32),
@@ -52,6 +53,7 @@ impl Default for Pong {
             size: (0.0, 0.0),
             player_y: 0.0,
             player_target: 0.0,
+            hold: super::hold::Hold::default(),
             mimo_y: 0.0,
             ball: (0.0, 0.0),
             velocity: (0.0, 0.0),
@@ -146,15 +148,18 @@ impl Pong {
         )
     }
 
-    pub fn on_key(&mut self, key: KeyCode, world: World) -> bool {
-        let step = self.geometry().half_h * 0.9;
+    pub fn on_release(&mut self, key: KeyCode) {
         match key {
-            KeyCode::Up | KeyCode::Char('w') | KeyCode::Char('k') => {
-                self.player_target = self.clamp_paddle(self.player_target - step);
-            }
-            KeyCode::Down | KeyCode::Char('s') | KeyCode::Char('j') => {
-                self.player_target = self.clamp_paddle(self.player_target + step);
-            }
+            KeyCode::Up | KeyCode::Char('w') | KeyCode::Char('k') => self.hold.release(-1.0),
+            KeyCode::Down | KeyCode::Char('s') | KeyCode::Char('j') => self.hold.release(1.0),
+            _ => {}
+        }
+    }
+
+    pub fn on_key(&mut self, key: KeyCode, world: World) -> bool {
+        match key {
+            KeyCode::Up | KeyCode::Char('w') | KeyCode::Char('k') => self.hold.press(-1.0),
+            KeyCode::Down | KeyCode::Char('s') | KeyCode::Char('j') => self.hold.press(1.0),
             KeyCode::Char('r') | KeyCode::Enter => {
                 self.restart();
                 world.personality.feel(Expression::Excited, 1.0);
@@ -169,6 +174,7 @@ impl Pong {
     pub fn on_mouse(&mut self, pointer: Pointer, at: (f32, f32)) -> bool {
         match pointer {
             Pointer::Move | Pointer::Drag | Pointer::Press => {
+                self.hold.stop();
                 self.player_target = self.clamp_paddle(at.1);
                 true
             }
@@ -190,6 +196,13 @@ impl Pong {
             .mimo
             .look((self.ball.0 / w - 0.5) * 2.0, (self.ball.1 / h - 0.5) * 2.0);
 
+        // Held keys cross the field in about two thirds of a second.
+        let share = self.hold.update(dt);
+        if share != 0.0 {
+            let speed = self.size.1 * 1.5;
+            self.player_y = self.clamp_paddle(self.player_y + share * speed * dt);
+            self.player_target = self.player_y;
+        }
         self.player_y = approach(self.player_y, self.player_target, 16.0, dt);
         if self.paused || self.winner.is_some() {
             return;

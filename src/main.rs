@@ -28,8 +28,10 @@ use std::time::{Duration, Instant};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{
     DisableFocusChange, DisableMouseCapture, EnableFocusChange, EnableMouseCapture,
+    KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
 };
 use ratatui::crossterm::execute;
+use ratatui::crossterm::terminal::supports_keyboard_enhancement;
 
 use app::App;
 use settings::Settings;
@@ -63,12 +65,27 @@ fn main() -> io::Result<()> {
         ratatui_hook(info);
     }));
 
+    // Where the terminal can say when a key comes up, held keys move
+    // without the repeat delay.
+    if supports_keyboard_enhancement().unwrap_or(false)
+        && execute!(
+            stdout(),
+            PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::REPORT_EVENT_TYPES)
+        )
+        .is_ok()
+    {
+        activities::set_exact_keys(true);
+        ENHANCED.store(true, Ordering::SeqCst);
+    }
     let result = execute!(stdout(), EnableMouseCapture, EnableFocusChange)
         .and_then(|()| run(&mut terminal, settings));
     drop(audio);
     restore();
     result
 }
+
+/// Whether the kitty keyboard flags were pushed (and must be popped).
+static ENHANCED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The real stderr while it is hidden.
 static SAVED_STDERR: AtomicI32 = AtomicI32::new(-1);
@@ -101,6 +118,9 @@ fn restore_stderr() {
 /// Stops capturing the mouse and focus changes. Errors are ignored: this
 /// runs while tearing down, when there is nothing better to do.
 fn release_input() {
+    if ENHANCED.swap(false, Ordering::SeqCst) {
+        let _ = execute!(stdout(), PopKeyboardEnhancementFlags);
+    }
     let _ = execute!(stdout(), DisableMouseCapture, DisableFocusChange);
 }
 

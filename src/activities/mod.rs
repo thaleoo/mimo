@@ -8,6 +8,7 @@ pub mod aquarium;
 pub mod breakout;
 pub mod catch;
 pub mod dvd;
+mod hold;
 pub mod mole;
 pub mod night;
 pub mod pong;
@@ -18,6 +19,8 @@ pub mod simon;
 pub mod slide;
 pub mod snow;
 pub mod voyage;
+
+pub use hold::set_exact as set_exact_keys;
 
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::KeyCode;
@@ -268,6 +271,16 @@ impl Activity {
             Activity::Catch(a) => a.update(dt, world),
             Activity::Runner(a) => a.update(dt, world),
             Activity::Pong(a) => a.update(dt, world),
+        }
+    }
+
+    /// A key came up (only on terminals that say so).
+    pub fn on_release(&mut self, key: KeyCode) {
+        match self {
+            Activity::Breakout(a) => a.on_release(key),
+            Activity::Catch(a) => a.on_release(key),
+            Activity::Pong(a) => a.on_release(key),
+            _ => {}
         }
     }
 

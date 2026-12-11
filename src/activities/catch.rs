@@ -134,8 +134,12 @@ impl Catch {
         };
     }
 
+    pub fn on_release(&mut self, key: KeyCode) {
+        self.face_x.on_release(key);
+    }
+
     pub fn on_key(&mut self, key: KeyCode, _world: World) -> bool {
-        if self.face_x.on_key(key, self.size.0 * 0.06) {
+        if self.face_x.on_key(key) {
             if self.phase == Phase::Ready {
                 self.phase = Phase::Play;
             }

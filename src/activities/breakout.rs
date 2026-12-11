@@ -147,9 +147,12 @@ impl Breakout {
         self.rest_ball();
     }
 
+    pub fn on_release(&mut self, key: KeyCode) {
+        self.face_x.on_release(key);
+    }
+
     pub fn on_key(&mut self, key: KeyCode, world: World) -> bool {
-        let step = self.size.0 * 0.06;
-        if self.face_x.on_key(key, step) {
+        if self.face_x.on_key(key) {
             return true;
         }
         match key {
