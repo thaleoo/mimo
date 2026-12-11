@@ -312,6 +312,131 @@ fn today_lines(f: &Focus, now: &chrono::DateTime<chrono::Local>) -> Vec<Line> {
     lines
 }
 
+fn repo_lines(state: &crate::repo::State, now: i64) -> Vec<Line> {
+    use crate::repo::{State as RepoState, ago};
+    let repo = match state {
+        RepoState::Unknown => return vec![line("", tr("asking git…", "preguntando a git…"))],
+        RepoState::None => {
+            return vec![
+                line(
+                    "",
+                    tr(
+                        "this folder isn't a git repository",
+                        "esta carpeta no es un repositorio git",
+                    ),
+                ),
+                blank(),
+                line(
+                    "",
+                    tr(
+                        "open mimo inside a project to see it here",
+                        "abre mimo dentro de un proyecto para verlo aquí",
+                    ),
+                ),
+            ];
+        }
+        RepoState::Ready(repo) => repo,
+    };
+    let mut lines = vec![line("repo", format!("{} · ⎇ {}", repo.name, repo.branch))];
+    if let Some((up, ahead, behind)) = &repo.upstream {
+        let state = if *ahead == 0 && *behind == 0 {
+            tr("up to date", "al día").to_string()
+        } else {
+            format!("↑{ahead} ↓{behind}")
+        };
+        lines.push(line(tr("remote", "remoto"), format!("{state} · {up}")));
+    }
+    let c = &repo.changes;
+    let changes = if c.total() == 0 {
+        tr("nothing to commit", "nada por confirmar").to_string()
+    } else {
+        let mut parts = Vec::new();
+        // Spanish words agree in number: «1 nuevo», «2 nuevos».
+        let count = |n: usize, en: &str, one: &str, many: &str| match crate::lang::current() {
+            crate::lang::Lang::En => format!("{n} {en}"),
+            crate::lang::Lang::Es => format!("{n} {}", if n == 1 { one } else { many }),
+        };
+        if c.staged > 0 {
+            parts.push(count(c.staged, "staged", "preparado", "preparados"));
+        }
+        if c.unstaged > 0 {
+            parts.push(count(c.unstaged, "modified", "modificado", "modificados"));
+        }
+        if c.untracked > 0 {
+            parts.push(count(c.untracked, "new", "nuevo", "nuevos"));
+        }
+        if c.conflicts > 0 {
+            parts.push(format!(
+                "{} {}",
+                c.conflicts,
+                tr("in conflict", "en conflicto")
+            ));
+        }
+        parts.join(" · ")
+    };
+    lines.push(line(tr("changes", "cambios"), changes));
+    if repo.lines != (0, 0) {
+        lines.push(line(
+            tr("lines", "líneas"),
+            format!("+{} −{}", repo.lines.0, repo.lines.1),
+        ));
+    }
+    if let Some(last) = &repo.last {
+        lines.push(line(
+            tr("last", "último"),
+            format!(
+                "{} · {} {} · {}",
+                last.hash,
+                tr("ago", "hace"),
+                ago(now - last.time),
+                last.subject
+            ),
+        ));
+    }
+    if repo.stashes > 0 {
+        lines.push(line("stash", repo.stashes.to_string()));
+    }
+    lines.push(blank());
+    const BARS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+    let most = repo.week.iter().map(|d| d.1).max().unwrap_or(0).max(1);
+    let spark: Vec<&str> = repo
+        .week
+        .iter()
+        .map(|&(_, n)| {
+            if n == 0 {
+                "·"
+            } else {
+                BARS[(n * 7 / most) as usize]
+            }
+        })
+        .collect();
+    let total: u32 = repo.week.iter().map(|d| d.1).sum();
+    lines.push(line(
+        tr("your week", "tu semana"),
+        format!(
+            "{}   {total} commits · {} {}",
+            spark.join(" "),
+            repo.today(),
+            tr("today", "hoy")
+        ),
+    ));
+    let first = repo
+        .week
+        .first()
+        .map_or(0, |(d, _)| d.weekday().num_days_from_monday() as usize);
+    let initials: Vec<String> = (0..7)
+        .map(|i| {
+            tr("mtwtfss", "lmmjvsd")
+                .chars()
+                .nth((first + i) % 7)
+                .unwrap_or(' ')
+                .to_string()
+        })
+        .collect();
+    lines.push(line("", initials.join(" ")));
+    lines
+}
+
 fn network_lines(check: &Check) -> Vec<Line> {
     let mut lines = Vec::new();
     let report = match &check.state {
@@ -516,17 +641,20 @@ impl InfoLayout {
 
 /// Each tab's x and width, centered in the row.
 fn tab_positions(row: Rect) -> Vec<(Tab, u16, u16)> {
-    const GAP: u16 = 2;
     let widths: Vec<u16> = Tab::ALL
         .iter()
         .map(|t| t.label().chars().count() as u16 + 2)
         .collect();
-    let total: u16 = widths.iter().sum::<u16>() + GAP * (widths.len() as u16 - 1);
+    let gaps = widths.len() as u16 - 1;
+    let labels: u16 = widths.iter().sum();
+    // As much air between tabs as fits, two at most.
+    let gap = (row.width.saturating_sub(labels) / gaps.max(1)).min(2);
+    let total = labels + gap * gaps;
     let mut x = row.x + row.width.saturating_sub(total) / 2;
     let mut out = Vec::new();
     for (tab, w) in Tab::ALL.iter().zip(widths) {
         out.push((*tab, x, w));
-        x += w + GAP;
+        x += w + gap;
     }
     out
 }
@@ -1019,6 +1147,7 @@ pub fn draw(buf: &mut Buffer, stage: Rect, app: &App, tab: Tab, breathing: &Brea
             "el tiempo sale de lo que dices, sin cuentas atrás",
         ),
         Tab::Today => tr("f focus · :goal 4h", "f enfoque · :meta 4h"),
+        Tab::Repo => tr("git, read locally", "git, leído en local"),
         Tab::Health => tr("read locally", "leído en local"),
         Tab::Network if app.net.running() => "",
         Tab::Network => tr("space: test", "espacio: medir"),
@@ -1055,6 +1184,7 @@ pub fn draw(buf: &mut Buffer, stage: Rect, app: &App, tab: Tab, breathing: &Brea
     let lines = match tab {
         Tab::Focus => Vec::new(),
         Tab::Today => today_lines(&app.focus, &app.now()),
+        Tab::Repo => repo_lines(&app.repo.state, app.now().timestamp()),
         Tab::Health => health_lines(&app.health.health),
         Tab::Network => network_lines(&app.net),
         Tab::Weather => weather_lines(&app.weather, app.today()),

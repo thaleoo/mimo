@@ -81,6 +81,7 @@ const WORDS: &[(&str, &str)] = &[
     ("weather", "clima"),
     ("city", "ciudad"),
     ("network", "red"),
+    ("repo", "repo"),
     ("away", "fuera"),
     ("end", "terminar"),
     ("energy", "energía"),
@@ -121,6 +122,7 @@ fn canonical(word: &str) -> &str {
         "fuera" | "interrupción" | "interrupcion" => "away",
         "terminar" | "fin" => "end",
         "energía" | "energia" => "energy",
+        "repositorio" | "git" => "repo",
         "red" | "internet" | "ping" | "velocidad" => "network",
         "respira" | "respirar" | "respiración" => "breathe",
         "salir" | "chao" | "adiós" | "adios" => "quit",
@@ -170,10 +172,10 @@ pub fn help() -> &'static str {
     tr(
         "home · games · screensavers · settings · play <name> · random · \
 music · next · volume <0-10> · mute · focus [label] · pause · away · end · energy 1-5 · goal 4h · today · week · \
-info · weather · network · breathe · city <name> · sleep · pet · dress · quit",
+info · repo · weather · network · breathe · city <name> · sleep · pet · dress · quit",
         "inicio · juegos · salvapantallas · ajustes · jugar <nombre> · azar · \
 música · siguiente · volumen <0-10> · silencio · enfoque [etiqueta] · pausa · fuera · terminar · energía 1-5 · meta 4h · \
-hoy · semana · info · clima · red · respira · ciudad <nombre> · dormir · acariciar · vestir · salir",
+hoy · semana · info · repo · clima · red · respira · ciudad <nombre> · dormir · acariciar · vestir · salir",
     )
 }
 
@@ -266,6 +268,7 @@ pub fn parse(text: &str) -> Option<Command> {
         "computer" | "system" | "health" if alone => Command::Info(Some(crate::info::Tab::Health)),
         "weather" | "forecast" if alone => Command::Info(Some(crate::info::Tab::Weather)),
         "network" | "speed" | "latency" if alone => Command::Info(Some(crate::info::Tab::Network)),
+        "repo" | "repository" if alone => Command::Info(Some(crate::info::Tab::Repo)),
         "breathe" | "breath" if alone => Command::Info(Some(crate::info::Tab::Breathe)),
         "city" if !alone => match rest {
             ["off"] | ["none"] => Command::City(None),
@@ -379,6 +382,10 @@ mod tests {
         assert_eq!(parse("goal off"), Some(Command::Goal(None)));
         assert_eq!(parse("pausa"), Some(Command::Pause));
         assert_eq!(parse("fuera"), Some(Command::Interrupt));
+        assert_eq!(
+            parse("git"),
+            Some(Command::Info(Some(crate::info::Tab::Repo)))
+        );
         assert_eq!(parse("terminar"), Some(Command::End));
         assert_eq!(parse("energía 4"), Some(Command::Energy(Some(4))));
         assert_eq!(parse("energy 9"), None);

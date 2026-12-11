@@ -15,6 +15,8 @@ pub enum Tab {
     Focus,
     /// Your day: focus time, blocks, the week.
     Today,
+    /// The git repository MIMO was opened in.
+    Repo,
     Health,
     Network,
     Weather,
@@ -23,9 +25,10 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 6] = [
+    pub const ALL: [Tab; 7] = [
         Tab::Focus,
         Tab::Today,
+        Tab::Repo,
         Tab::Health,
         Tab::Network,
         Tab::Weather,
@@ -36,6 +39,7 @@ impl Tab {
         match self {
             Tab::Focus => tr("focus", "enfoque"),
             Tab::Today => tr("today", "hoy"),
+            Tab::Repo => "repo",
             Tab::Health => tr("computer", "equipo"),
             Tab::Network => tr("network", "red"),
             Tab::Weather => tr("weather", "clima"),
@@ -206,6 +210,62 @@ pub fn focus_take(state: crate::focus::State, lasted: u32) -> (&'static str, Exp
         ),
         State::Away => (tr("i'll wait for you", "te espero"), Expression::Curious),
     }
+}
+
+/// What MIMO makes of the repository.
+pub fn repo_take(state: &crate::repo::State) -> Option<(&'static str, Expression)> {
+    use crate::repo::State;
+    let repo = match state {
+        State::Unknown => return None,
+        State::None => {
+            return Some((
+                tr(
+                    "no repo here · open mimo in a project",
+                    "aquí no hay repo · abre mimo en un proyecto",
+                ),
+                Expression::Confused,
+            ));
+        }
+        State::Ready(repo) => repo,
+    };
+    let behind = repo.upstream.as_ref().map_or(0, |u| u.2);
+    let ahead = repo.upstream.as_ref().map_or(0, |u| u.1);
+    Some(if repo.changes.conflicts > 0 {
+        (
+            tr("conflicts! careful", "¡conflictos! con cuidado"),
+            Expression::Surprised,
+        )
+    } else if repo.changes.total() >= 15 {
+        (
+            tr(
+                "lots of changes · a commit?",
+                "muchos cambios · ¿un commit?",
+            ),
+            Expression::Surprised,
+        )
+    } else if behind > 0 {
+        (
+            tr("there's news upstream", "hay cambios por traer"),
+            Expression::Curious,
+        )
+    } else if ahead > 0 && repo.changes.total() == 0 {
+        (
+            tr("all committed · a push?", "todo en commits · ¿un push?"),
+            Expression::Curious,
+        )
+    } else if repo.changes.total() == 0 && repo.today() > 0 {
+        (
+            tr("clean, and commits today", "limpio, y con commits hoy"),
+            Expression::Excited,
+        )
+    } else if repo.changes.total() == 0 {
+        (tr("all clean", "todo limpio"), Expression::Happy)
+    } else {
+        (
+            tr("work in progress", "manos a la obra"),
+            Expression::Neutral,
+        )
+    })
 }
 
 /// What MIMO makes of your day so far.

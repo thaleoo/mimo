@@ -73,6 +73,11 @@ take on each. Space does the tab's thing.
   energy. MIMO keeps you company in each state.
 - **Today:** your focus time against the goal, what you're on, time by
   label and the week as a little bar chart. Space starts or pauses focus.
+- **Repo** (`:repo`, `:git`): the git repository you opened MIMO in:
+  branch, ahead/behind its upstream, staged, modified and new files,
+  uncommitted lines, the last commit, and your commits this week. Read
+  locally with `git` (nothing is fetched), every 20 s while the tab is
+  open; space looks again.
 - **Computer:** system, uptime, CPU, memory, disk, battery and
   temperature, read locally from `/proc` and `/sys` (Linux). MIMO reacts
   anywhere when you plug in the charger or the battery runs low.

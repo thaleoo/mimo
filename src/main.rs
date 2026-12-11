@@ -15,6 +15,7 @@ mod menu;
 mod mimo;
 mod net;
 mod options;
+mod repo;
 mod settings;
 mod sound;
 mod ui;

@@ -79,6 +79,8 @@ pub struct App {
     pub weather: Service,
     /// The internet check, run only when asked.
     pub net: Check,
+    /// The git repository MIMO was opened in.
+    pub repo: crate::repo::Watch,
     /// Seconds left to type an energy level after `c` (or `:energy`).
     energy_asking: f32,
     /// MIMO's last take on the info tab, to react when it changes.
@@ -110,6 +112,7 @@ impl Default for App {
             weather: Service::new("", false),
             net: Check::default(),
             energy_asking: 0.0,
+            repo: crate::repo::Watch::new(std::env::current_dir().unwrap_or_default()),
             take: None,
         }
     }
@@ -214,6 +217,7 @@ impl App {
                     .saturating_sub(since);
                 Some(info_room::focus_take(self.focus.state(), lasted))
             }
+            Tab::Repo => info_room::repo_take(&self.repo.state),
             Tab::Today => Some(info_room::today_take(
                 self.focus.today(&self.now),
                 self.focus.goal,
@@ -887,6 +891,10 @@ impl App {
                     }
                     Tab::Today | Tab::Focus => self.toggle_focus(),
                     Tab::Weather => self.weather.refresh(),
+                    Tab::Repo => {
+                        self.repo.refresh();
+                        sound::cue(Sfx::Tick);
+                    }
                     _ => {}
                 },
                 InfoKey::Nothing => {}
@@ -1124,6 +1132,8 @@ impl App {
 
         // The computer and the weather, kept up to date in the background.
         self.weather.update(dt);
+        let repo_open = matches!(&self.view, View::Info(i) if i.tab == Tab::Repo);
+        self.repo.update(dt, repo_open);
         if self.net.update().is_some() {
             sound::cue(Sfx::Point);
         }
@@ -1363,6 +1373,7 @@ impl App {
                 }
                 let act = match info.tab {
                     Tab::Focus => None,
+                    Tab::Repo => Some(tr("refresh", "actualizar")),
                     Tab::Today => Some(tr("focus", "enfoque")),
                     Tab::Health => None,
                     Tab::Network => Some(tr("test", "medir")),
