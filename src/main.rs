@@ -15,6 +15,7 @@ mod menu;
 mod mimo;
 mod net;
 mod options;
+mod paths;
 mod repo;
 mod settings;
 mod sound;
@@ -22,7 +23,7 @@ mod ui;
 mod weather;
 
 use std::io::{self, stdout};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use ratatui::DefaultTerminal;
@@ -88,8 +89,18 @@ fn main() -> io::Result<()> {
 static ENHANCED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The real stderr while it is hidden.
-static SAVED_STDERR: AtomicI32 = AtomicI32::new(-1);
+#[cfg(unix)]
+static SAVED_STDERR: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 
+/// Audio libraries (ALSA above all) print to stderr, which would scribble
+/// over the screen. Windows' audio doesn't, so there it stays as it is.
+#[cfg(not(unix))]
+fn silence_stderr() {}
+
+#[cfg(not(unix))]
+fn restore_stderr() {}
+
+#[cfg(unix)]
 fn silence_stderr() {
     // SAFETY: plain file descriptor calls on our own process's stderr.
     unsafe {
@@ -104,6 +115,7 @@ fn silence_stderr() {
     }
 }
 
+#[cfg(unix)]
 fn restore_stderr() {
     let saved = SAVED_STDERR.swap(-1, Ordering::SeqCst);
     if saved >= 0 {

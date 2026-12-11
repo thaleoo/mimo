@@ -460,11 +460,11 @@ impl Focus {
 }
 
 fn path(day: NaiveDate) -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))?;
-    Some(base.join("mimo").join("focus").join(format!("{day}.txt")))
+    Some(
+        crate::paths::data()?
+            .join("focus")
+            .join(format!("{day}.txt")),
+    )
 }
 
 fn clock(seconds: u32) -> String {

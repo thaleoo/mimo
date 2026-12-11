@@ -1,6 +1,7 @@
 //! How the computer is doing: CPU, memory, disk, battery, temperature and
-//! uptime, read straight from `/proc` and `/sys` (Linux). Everything stays
-//! on this machine. Elsewhere, the pieces that can't be read are `None`.
+//! uptime, read straight from `/proc` and `/sys` on Linux and asked of the
+//! system on Windows. Everything stays on this machine. Whatever can't be
+//! read (most of it on macOS, for now) is `None`.
 
 use std::fs;
 
@@ -99,21 +100,9 @@ impl Sampler {
     }
 
     fn sample(&mut self) {
-        let read = |path: &str| fs::read_to_string(path).ok();
         let h = &mut self.health;
-        if h.host.is_none() {
-            h.host = read("/proc/sys/kernel/hostname").map(|s| s.trim().to_string());
-            h.kernel = read("/proc/sys/kernel/osrelease").map(|s| s.trim().to_string());
-            h.os = read("/etc/os-release").and_then(|s| os_name(&s));
-            h.cores = std::thread::available_parallelism().map_or(1, |n| n.get());
-        }
-        h.uptime = read("/proc/uptime").and_then(|s| uptime(&s));
-        h.load = read("/proc/loadavg").and_then(|s| s.split_whitespace().next()?.parse().ok());
-        h.memory = read("/proc/meminfo").and_then(|s| memory(&s));
-        h.disk = disk("/");
-        h.battery = battery();
-        h.temperature = temperature();
-        if let Some(ticks) = read("/proc/stat").and_then(|s| cpu_ticks(&s)) {
+        h.cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+        if let Some(ticks) = sample_system(h) {
             if let Some(before) = self.cpu_ticks {
                 h.cpu = cpu_share(before, ticks);
             }
@@ -122,6 +111,110 @@ impl Sampler {
     }
 }
 
+/// Fills in what the system tells; returns the CPU's (idle, total) ticks.
+#[cfg(not(windows))]
+fn sample_system(h: &mut Health) -> Option<(u64, u64)> {
+    let read = |path: &str| fs::read_to_string(path).ok();
+    if h.host.is_none() {
+        h.host = read("/proc/sys/kernel/hostname").map(|s| s.trim().to_string());
+        h.kernel = read("/proc/sys/kernel/osrelease").map(|s| s.trim().to_string());
+        h.os = read("/etc/os-release").and_then(|s| os_name(&s));
+    }
+    h.uptime = read("/proc/uptime").and_then(|s| uptime(&s));
+    h.load = read("/proc/loadavg").and_then(|s| s.split_whitespace().next()?.parse().ok());
+    h.memory = read("/proc/meminfo").and_then(|s| memory(&s));
+    h.disk = disk("/");
+    h.battery = battery();
+    h.temperature = temperature();
+    read("/proc/stat").and_then(|s| cpu_ticks(&s))
+}
+
+#[cfg(windows)]
+fn sample_system(h: &mut Health) -> Option<(u64, u64)> {
+    if h.host.is_none() {
+        h.host = std::env::var("COMPUTERNAME").ok();
+        h.os = Some("Windows".to_string());
+    }
+    h.uptime = Some(windows::uptime());
+    h.memory = windows::memory();
+    h.disk = windows::disk();
+    h.battery = windows::battery();
+    windows::cpu_ticks()
+}
+
+#[cfg(windows)]
+mod windows {
+    use super::Battery;
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    use windows_sys::Win32::System::SystemInformation::{
+        GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX,
+    };
+    use windows_sys::Win32::System::Threading::GetSystemTimes;
+
+    pub fn uptime() -> u64 {
+        // SAFETY: no arguments, no state.
+        let millis = unsafe { GetTickCount64() };
+        millis / 1000
+    }
+
+    pub fn memory() -> Option<(u64, u64)> {
+        // SAFETY: a zeroed struct with its length set, for the call to fill.
+        let mut status: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+        status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+        if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
+            return None;
+        }
+        let total = status.ullTotalPhys;
+        Some((total.saturating_sub(status.ullAvailPhys), total))
+    }
+
+    pub fn disk() -> Option<(u64, u64)> {
+        let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
+        let path: Vec<u16> = format!("{drive}\\").encode_utf16().chain([0]).collect();
+        let (mut free, mut total, mut all_free) = (0u64, 0u64, 0u64);
+        // SAFETY: a nul-terminated wide string and three out-parameters.
+        if unsafe { GetDiskFreeSpaceExW(path.as_ptr(), &mut free, &mut total, &mut all_free) } == 0
+        {
+            return None;
+        }
+        Some((total.saturating_sub(free), total))
+    }
+
+    pub fn battery() -> Option<Battery> {
+        // SAFETY: a zeroed struct for the call to fill.
+        let mut status: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
+        if unsafe { GetSystemPowerStatus(&mut status) } == 0 {
+            return None;
+        }
+        // 128 means there is no battery, 255 that it's unknown.
+        if status.BatteryFlag & 128 != 0 || status.BatteryLifePercent > 100 {
+            return None;
+        }
+        Some(Battery {
+            percent: status.BatteryLifePercent,
+            charging: status.ACLineStatus == 1,
+        })
+    }
+
+    pub fn cpu_ticks() -> Option<(u64, u64)> {
+        let zero = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+        let (mut idle, mut kernel, mut user) = (zero, zero, zero);
+        // SAFETY: three out-parameters.
+        if unsafe { GetSystemTimes(&mut idle, &mut kernel, &mut user) } == 0 {
+            return None;
+        }
+        let ticks = |t: FILETIME| (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime);
+        // Kernel time already includes the idle time.
+        Some((ticks(idle), ticks(kernel) + ticks(user)))
+    }
+}
+
+#[cfg_attr(windows, allow(dead_code))]
 fn os_name(text: &str) -> Option<String> {
     text.lines()
         .find_map(|l| l.strip_prefix("PRETTY_NAME="))
@@ -132,12 +225,14 @@ fn os_name(text: &str) -> Option<String> {
         })
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn uptime(text: &str) -> Option<u64> {
     let seconds: f64 = text.split_whitespace().next()?.parse().ok()?;
     Some(seconds as u64)
 }
 
 /// (idle, total) ticks of all CPUs.
+#[cfg_attr(windows, allow(dead_code))]
 fn cpu_ticks(text: &str) -> Option<(u64, u64)> {
     let line = text.lines().find(|l| l.starts_with("cpu "))?;
     let values: Vec<u64> = line
@@ -162,6 +257,7 @@ fn cpu_share(before: (u64, u64), now: (u64, u64)) -> Option<f32> {
     Some(1.0 - idle as f32 / total as f32)
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn memory(text: &str) -> Option<(u64, u64)> {
     let field = |name: &str| -> Option<u64> {
         let line = text.lines().find(|l| l.starts_with(name))?;
@@ -173,6 +269,7 @@ fn memory(text: &str) -> Option<(u64, u64)> {
     Some((total.saturating_sub(available), total))
 }
 
+#[cfg(unix)]
 fn disk(path: &str) -> Option<(u64, u64)> {
     let c_path = std::ffi::CString::new(path).ok()?;
     let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
@@ -186,6 +283,7 @@ fn disk(path: &str) -> Option<(u64, u64)> {
     Some((total.saturating_sub(free), total))
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn battery() -> Option<Battery> {
     let dir = fs::read_dir("/sys/class/power_supply").ok()?;
     for entry in dir.flatten() {
@@ -205,6 +303,7 @@ fn battery() -> Option<Battery> {
     None
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn parse_battery(percent: u8, status: &str) -> Battery {
     let status = status.trim();
     Battery {
@@ -213,6 +312,7 @@ fn parse_battery(percent: u8, status: &str) -> Battery {
     }
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn temperature() -> Option<f32> {
     let dir = fs::read_dir("/sys/class/thermal").ok()?;
     dir.flatten()

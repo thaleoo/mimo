@@ -33,12 +33,26 @@ fastrand = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # Audio output, for the synthesized sounds and music.
 cpal = { version = "0.18.2", optional = true }
-# Hiding stderr while drawing, and the disk usage (statvfs).
-libc = "0.2.191"
-# The weather (Open-Meteo) and the network check: only when asked.
-ureq = "3"
+# The weather (Open-Meteo) and the network check: only when asked. TLS
+# through rustls with ring, which builds anywhere without cmake or nasm.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde_json = "1.0.157"
 
 [profile.release]
 opt-level = 3
 lto = "thin"
+
+# Disk space and the hidden stderr on Linux and macOS; the computer's
+# vitals on Windows.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.191"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Power",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }

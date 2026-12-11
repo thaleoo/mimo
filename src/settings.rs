@@ -64,11 +64,7 @@ impl Settings {
     }
 
     fn path() -> Option<PathBuf> {
-        let base = std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
-        Some(base.join("mimo").join("settings"))
+        Some(crate::paths::config()?.join("settings"))
     }
 
     /// Reads the settings file; anything missing or odd keeps its default.

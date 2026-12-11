@@ -149,7 +149,8 @@ than English, since Spanish is written the way it sounds.
 ## Privacy
 
 Everything stays on your machine. Settings live in
-`~/.config/mimo/settings` and focus days in `~/.local/share/mimo/focus/`.
+`~/.config/mimo/settings` and focus days in `~/.local/share/mimo/focus/`
+(on Windows, both under `%APPDATA%\mimo`).
 mimo only goes online in two cases, and you start both: the weather
 (once you set a city, and only the city name is sent) and the network
 test (when you press space on its tab).

@@ -139,11 +139,23 @@ fn lookup(host: &str) -> Option<f32> {
     Some(start.elapsed().as_secs_f32() * 1000.0)
 }
 
-fn download() -> Option<f32> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(20)))
+/// An HTTPS client with the given overall timeout, for the network check
+/// and the weather.
+pub fn agent(timeout: Duration) -> ureq::Agent {
+    // ring does the TLS crypto. Installing it twice is harmless: the second
+    // time just reports that one is already there. (rustls marks it
+    // deprecated only for lacking post-quantum key exchange, which a weather
+    // forecast can live without.)
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    ureq::Agent::config_builder()
+        .timeout_global(Some(timeout))
         .build()
-        .into();
+        .into()
+}
+
+fn download() -> Option<f32> {
+    let agent = agent(Duration::from_secs(20));
     let url = format!("https://speed.cloudflare.com/__down?bytes={DOWNLOAD_BYTES}");
     let start = Instant::now();
     let mut response = agent.get(&url).call().ok()?;
