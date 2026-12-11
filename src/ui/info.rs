@@ -1,7 +1,7 @@
-//! Drawing the info room: MIMO on top with its take on things, the tabs,
-//! and the tab's lines below.
+//! Drawing the info room: the tabs on top; below, MIMO with its take on
+//! things beside a framed panel (or above it, when the terminal is narrow).
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
@@ -9,21 +9,28 @@ use ratatui::style::{Modifier, Style};
 use super::canvas::PixelCanvas;
 use super::eyes::{self, Face};
 use super::palette::{DIM, EYE, FAINT, Rgb, TEXT};
+use crate::app::App;
+use crate::focus::{self, Focus};
 use crate::health::{self, Health};
-use crate::info::{self, Info, Tab};
+use crate::info::{self, Breath, Breathing, Tab};
 use crate::lang::tr;
-use crate::mimo::Mimo;
+use crate::net::{self, Check};
 use crate::weather::{self, Service, State};
 
-const WIDTH: u16 = 72;
+/// The widest the panel gets.
+const PANEL: u16 = 66;
+/// MIMO's column, beside the panel, when there is room.
+const SIDE: u16 = 24;
 const WARM: Rgb = Rgb(232, 176, 74);
 const HOT: Rgb = Rgb(226, 100, 96);
+const BAR: usize = 12;
 
-/// One line of a tab: a label, its value, and how full its bar is.
+/// One line of a tab: a label, its value, and maybe a bar.
 struct Line {
     label: String,
     value: String,
-    bar: Option<f32>,
+    /// How full, and whether full is good (battery, speed) or bad (load).
+    bar: Option<(f32, bool)>,
 }
 
 fn line(label: &str, value: impl Into<String>) -> Line {
@@ -34,12 +41,24 @@ fn line(label: &str, value: impl Into<String>) -> Line {
     }
 }
 
+/// A bar where full means busy (warm, then hot).
 fn gauge(label: &str, share: f32, value: impl Into<String>) -> Line {
     Line {
-        label: label.to_string(),
-        value: value.into(),
-        bar: Some(share.clamp(0.0, 1.0)),
+        bar: Some((share.clamp(0.0, 1.0), false)),
+        ..line(label, value)
     }
+}
+
+/// A bar where full means good (and empty is the warning).
+fn meter(label: &str, share: f32, value: impl Into<String>) -> Line {
+    Line {
+        bar: Some((share.clamp(0.0, 1.0), true)),
+        ..line(label, value)
+    }
+}
+
+fn blank() -> Line {
+    line("", "")
 }
 
 fn duration(seconds: u64) -> String {
@@ -94,14 +113,12 @@ fn health_lines(h: &Health) -> Vec<Line> {
         } else {
             ""
         };
-        // Shown as how empty it is, so a low battery reads as a warning.
-        let mut l = gauge(
+        // Fuller is better here: a low battery reads as a warning.
+        lines.push(meter(
             tr("battery", "batería"),
             b.percent as f32 / 100.0,
             format!("{:>3}%{state}", b.percent),
-        );
-        l.bar = Some(b.percent as f32 / 100.0);
-        lines.push(l);
+        ));
     }
     if let Some(t) = h.temperature {
         lines.push(line(tr("temperature", "temperatura"), format!("{t:.0}°C")));
@@ -109,9 +126,8 @@ fn health_lines(h: &Health) -> Vec<Line> {
     lines
 }
 
-fn weather_lines(service: &Service, today: NaiveDate) -> (Vec<Line>, Option<&'static str>) {
+fn weather_lines(service: &Service, today: NaiveDate) -> Vec<Line> {
     let mut lines = Vec::new();
-    let mut take = None;
     match &service.state {
         State::Off => {
             lines.push(line(
@@ -149,7 +165,6 @@ fn weather_lines(service: &Service, today: NaiveDate) -> (Vec<Line>, Option<&'st
             ));
         }
         State::Ready(w) => {
-            take = Some(info::weather_take(w).0);
             let sky = weather::sky(w.now.code);
             lines.push(line("", w.place.clone()));
             lines.push(line(
@@ -203,26 +218,246 @@ fn weather_lines(service: &Service, today: NaiveDate) -> (Vec<Line>, Option<&'st
         tr("moon", "luna"),
         format!("{moon} · {:.0}%", lit * 100.0),
     ));
-    (lines, take)
+    lines
+}
+
+fn clock(seconds: u32) -> String {
+    format!("{:02}:{:02}", seconds / 3600, seconds / 60 % 60)
+}
+
+fn today_lines(f: &Focus, now: &chrono::DateTime<chrono::Local>) -> Vec<Line> {
+    let mut lines = Vec::new();
+    let done = f.today(now);
+    match f.goal {
+        Some(goal) => lines.push(meter(
+            tr("focus", "enfoque"),
+            done as f32 / goal.max(1) as f32,
+            format!("{} / {}", focus::short(done), focus::short(goal)),
+        )),
+        None => lines.push(line(
+            tr("focus", "enfoque"),
+            format!(
+                "{}  · {}",
+                focus::short(done),
+                tr(":goal 4h sets a goal", ":meta 4h pone una meta")
+            ),
+        )),
+    }
+    let state = match &f.active {
+        Some((start, label)) if label.is_empty() => {
+            format!(
+                "{} {}",
+                tr("focusing since", "enfocado desde"),
+                clock(*start)
+            )
+        }
+        Some((start, label)) => format!(
+            "{} · {label} · {} {}",
+            tr("focusing", "enfocado"),
+            tr("since", "desde"),
+            clock(*start)
+        ),
+        None if done > 0 => tr("paused · f to carry on", "en pausa · f para seguir").to_string(),
+        None => tr("not yet · f to start", "aún no · f para empezar").to_string(),
+    };
+    lines.push(line(tr("now", "ahora"), state));
+    let labels = f.by_label(now);
+    if !labels.is_empty() {
+        lines.push(blank());
+        // Under a minute isn't worth a line.
+        for (label, seconds) in labels.into_iter().filter(|(_, s)| *s >= 60).take(5) {
+            let label = if label.is_empty() {
+                tr("(no label)", "(sin etiqueta)").to_string()
+            } else {
+                label
+            };
+            let share = seconds as f32 / done.max(1) as f32;
+            lines.push(meter(&label, share, focus::short(seconds)));
+        }
+    }
+    lines.push(blank());
+    const BARS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+    let week = f.week(now);
+    let most = week.iter().map(|(_, s)| *s).max().unwrap_or(0).max(1);
+    let total: u32 = week.iter().map(|(_, s)| s).sum();
+    let spark: String = week
+        .iter()
+        .map(|&(_, s)| {
+            if s == 0 {
+                "·"
+            } else {
+                BARS[((s * 7) / most) as usize]
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let first = week
+        .first()
+        .map_or(0, |(d, _)| d.weekday().num_days_from_monday() as usize);
+    let initials: String = (0..7)
+        .map(|i| {
+            tr("mtwtfss", "lmmjvsd")
+                .chars()
+                .nth((first + i) % 7)
+                .unwrap_or(' ')
+        })
+        .map(String::from)
+        .collect::<Vec<_>>()
+        .join(" ");
+    lines.push(line(
+        tr("week", "semana"),
+        format!("{spark}   {}", focus::short(total)),
+    ));
+    lines.push(line("", initials));
+    lines
+}
+
+fn network_lines(check: &Check) -> Vec<Line> {
+    let mut lines = Vec::new();
+    let report = match &check.state {
+        net::State::Done(report) => Some(report),
+        _ => None,
+    };
+    if let net::State::Running(step) = &check.state {
+        let steps = [
+            (net::Step::Latency, tr("latency", "latencia")),
+            (net::Step::Dns, "dns"),
+            (net::Step::Download, tr("download", "descarga")),
+        ];
+        let at = steps.iter().position(|(s, _)| s == step).unwrap_or(0);
+        for (i, (_, name)) in steps.iter().enumerate() {
+            let mark = match i.cmp(&at) {
+                std::cmp::Ordering::Less => "✓",
+                std::cmp::Ordering::Equal => tr("measuring…", "midiendo…"),
+                std::cmp::Ordering::Greater => "·",
+            };
+            lines.push(line(name, mark));
+        }
+        return lines;
+    }
+    match report {
+        None => {
+            lines.push(line(
+                "",
+                tr(
+                    "space to test the connection",
+                    "espacio para medir la conexión",
+                ),
+            ));
+            lines.push(blank());
+            lines.push(line(
+                "",
+                tr(
+                    "connects to Cloudflare, Google and Quad9,",
+                    "se conecta a Cloudflare, Google y Quad9,",
+                ),
+            ));
+            lines.push(line(
+                "",
+                tr(
+                    "looks up a name and downloads 10 MB",
+                    "resuelve un nombre y descarga 10 MB",
+                ),
+            ));
+            lines.push(line(
+                "",
+                tr("from speed.cloudflare.com", "de speed.cloudflare.com"),
+            ));
+        }
+        Some(report) => {
+            for (name, ms) in &report.latency {
+                lines.push(match ms {
+                    // Slower fills the bar: 200 ms and more is all of it.
+                    Some(ms) => gauge(name, ms / 200.0, format!("{ms:>4.0} ms")),
+                    None => line(name, tr("no answer", "sin respuesta")),
+                });
+            }
+            lines.push(match report.dns {
+                Some(ms) => gauge("dns", ms / 200.0, format!("{ms:>4.0} ms")),
+                None => line("dns", tr("failed", "falló")),
+            });
+            lines.push(match report.download {
+                Some(mbps) => meter(
+                    tr("download", "descarga"),
+                    mbps / 100.0,
+                    format!("{mbps:>4.0} Mb/s"),
+                ),
+                None => line(tr("download", "descarga"), tr("failed", "falló")),
+            });
+        }
+    }
+    lines
 }
 
 pub struct InfoLayout {
-    pub face: Rect,
     pub tabs: Rect,
-    pub body: Rect,
+    /// MIMO's place, and where its take goes.
+    pub face: Rect,
+    pub take: Rect,
+    pub panel: Rect,
+    /// MIMO beside the panel (true) or above it.
+    pub wide: bool,
 }
 
 impl InfoLayout {
     pub fn new(stage: Rect) -> InfoLayout {
-        let face_height = (stage.height / 4).clamp(2, 6);
-        let face = Rect::new(stage.x, stage.y, stage.width, face_height.min(stage.height));
-        let tabs_y = (stage.y + face_height + 1).min(stage.bottom().saturating_sub(1));
-        let width = WIDTH.min(stage.width);
-        let left = stage.x + stage.width.saturating_sub(width) / 2;
-        let tabs = Rect::new(stage.x, tabs_y, stage.width, 1);
-        let body_y = (tabs_y + 2).min(stage.bottom());
-        let body = Rect::new(left, body_y, width, stage.bottom().saturating_sub(body_y));
-        InfoLayout { face, tabs, body }
+        let top = stage.y + u16::from(stage.height > 14);
+        // The tabs and the line under them.
+        let tabs = Rect::new(
+            stage.x,
+            top,
+            stage.width,
+            2.min(stage.bottom().saturating_sub(top)),
+        );
+        let content_y = (top + 3).min(stage.bottom());
+        let content_h = stage.bottom().saturating_sub(content_y);
+        let wide = stage.width >= SIDE + 2 + 44 && content_h >= 8;
+        if wide {
+            let panel_w = PANEL.min(stage.width - SIDE - 2);
+            let total = SIDE + 2 + panel_w;
+            let left = stage.x + (stage.width - total) / 2;
+            let face_h = (content_h.saturating_sub(4)).clamp(3, 7);
+            let face = Rect::new(left, content_y + 1, SIDE, face_h);
+            let take = Rect::new(
+                left,
+                face.bottom() + 1,
+                SIDE,
+                3.min(stage.bottom().saturating_sub(face.bottom() + 1)),
+            );
+            let panel = Rect::new(left + SIDE + 2, content_y, panel_w, content_h);
+            InfoLayout {
+                tabs,
+                face,
+                take,
+                panel,
+                wide,
+            }
+        } else {
+            let face_h = (content_h / 5).clamp(2, 4).min(content_h);
+            let face = Rect::new(stage.x, content_y, stage.width, face_h);
+            let take_y = face.bottom().min(stage.bottom());
+            let take = Rect::new(
+                stage.x,
+                take_y,
+                stage.width,
+                u16::from(take_y < stage.bottom()),
+            );
+            let panel_y = (take.bottom() + 1).min(stage.bottom());
+            let panel_w = PANEL.min(stage.width);
+            let panel = Rect::new(
+                stage.x + (stage.width - panel_w) / 2,
+                panel_y,
+                panel_w,
+                stage.bottom().saturating_sub(panel_y),
+            );
+            InfoLayout {
+                tabs,
+                face,
+                take,
+                panel,
+                wide,
+            }
+        }
     }
 
     /// Which tab, if any, is under a click.
@@ -230,17 +465,58 @@ impl InfoLayout {
         if row != self.tabs.y {
             return None;
         }
-        let (positions, _) = tab_positions(self.tabs);
-        positions
+        tab_positions(self.tabs)
             .into_iter()
             .find(|&(_, x, w)| column >= x && column < x + w)
             .map(|(t, _, _)| t)
     }
+
+    /// Shrinks the panel to `rows` and centers it (and MIMO beside it)
+    /// in the space it had.
+    pub fn fit(mut self, rows: u16) -> InfoLayout {
+        if !self.wide {
+            // Stacked: the panel as low as it fits, MIMO in what is left.
+            let room = Rect::new(
+                self.face.x,
+                self.face.y,
+                self.face.width,
+                self.panel.bottom().saturating_sub(self.face.y),
+            );
+            let rows = rows.min(room.height.saturating_sub(4));
+            self.panel = Rect::new(self.panel.x, room.bottom() - rows, self.panel.width, rows);
+            let above = self.panel.y.saturating_sub(room.y + 1);
+            // Face, its take below, and a blank line before the panel.
+            let face_h = above.saturating_sub(1).min(7);
+            let top = room.y + (above - face_h - 1.min(above)) / 2;
+            self.face = Rect::new(room.x, top, room.width, face_h);
+            let take_y = self.face.bottom();
+            self.take = Rect::new(room.x, take_y, room.width, u16::from(take_y < self.panel.y));
+            return self;
+        }
+        let space = self.panel;
+        let rows = rows.min(space.height);
+        let spare = space.height - rows;
+        self.panel = Rect::new(space.x, space.y + spare / 2, space.width, rows);
+        if self.wide {
+            let column = self.face.height + 1 + self.take.height;
+            let middle = self.panel.y + self.panel.height / 2;
+            let top = middle.saturating_sub(column / 2).max(space.y);
+            let shift = top.saturating_sub(self.face.y);
+            self.face.y += shift;
+            self.take.y += shift;
+        }
+        self
+    }
+
+    /// Where MIMO looks to read the panel.
+    pub fn gaze(&self) -> (f32, f32) {
+        if self.wide { (0.75, 0.25) } else { (0.0, 0.85) }
+    }
 }
 
 /// Each tab's x and width, centered in the row.
-fn tab_positions(row: Rect) -> (Vec<(Tab, u16, u16)>, u16) {
-    const GAP: u16 = 5;
+fn tab_positions(row: Rect) -> Vec<(Tab, u16, u16)> {
+    const GAP: u16 = 2;
     let widths: Vec<u16> = Tab::ALL
         .iter()
         .map(|t| t.label().chars().count() as u16 + 2)
@@ -252,143 +528,329 @@ fn tab_positions(row: Rect) -> (Vec<(Tab, u16, u16)>, u16) {
         out.push((*tab, x, w));
         x += w + GAP;
     }
-    (out, total)
+    out
 }
 
-pub fn draw(
-    buf: &mut Buffer,
-    stage: Rect,
-    info: &Info,
-    health: &Health,
-    weather: &Service,
-    today: NaiveDate,
-    mimo: &Mimo,
-) {
-    let layout = InfoLayout::new(stage);
-    let mut canvas = PixelCanvas::new(layout.face.width, layout.face.height);
-    let face = Face::fit(canvas.width(), canvas.height(), 0.3);
-    eyes::draw_face(&mut canvas, &face, mimo, EYE);
-    canvas.render(layout.face, buf);
+fn put(buf: &mut Buffer, x: u16, y: u16, text: &str, right: u16, style: Style) {
+    if x < right && y < buf.area.bottom() {
+        buf.set_stringn(x, y, text, right.saturating_sub(x) as usize, style);
+    }
+}
 
-    // The tabs.
-    let (positions, _) = tab_positions(layout.tabs);
-    for (tab, x, _) in positions {
-        let selected = tab == info.tab;
-        let text = if selected {
-            format!("‹{}›", tab.label())
-        } else {
-            format!(" {} ", tab.label())
-        };
-        let mut style = Style::new().fg(if selected { EYE } else { DIM }.color());
-        if selected {
-            style = style.add_modifier(Modifier::BOLD);
+fn centered(buf: &mut Buffer, area: Rect, y: u16, text: &str, style: Style) {
+    if y >= area.bottom() {
+        return;
+    }
+    let width = (text.chars().count() as u16).min(area.width);
+    let x = area.x + area.width.saturating_sub(width) / 2;
+    put(buf, x, y, text, area.right(), style);
+}
+
+/// Breaks text into lines of at most `width` characters, at spaces.
+fn wrap(text: &str, width: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split(' ') {
+        match lines.last_mut() {
+            Some(last) if last.chars().count() + 1 + word.chars().count() <= width => {
+                last.push(' ');
+                last.push_str(word);
+            }
+            _ => lines.push(word.to_string()),
         }
-        if x < stage.right() {
-            buf.set_stringn(
+    }
+    lines
+}
+
+fn draw_tabs(buf: &mut Buffer, row: Rect, selected: Tab) {
+    let positions = tab_positions(row);
+    // Under the tabs, if the stage goes that far down.
+    let underline = if row.height > 1 { row.y + 1 } else { u16::MAX };
+    if let (Some(first), Some(last)) = (positions.first(), positions.last()) {
+        let from = first.1.saturating_sub(2).max(row.x);
+        let to = (last.1 + last.2 + 2).min(row.right());
+        for x in from..to {
+            put(
+                buf,
                 x,
-                layout.tabs.y,
-                text,
-                stage.right().saturating_sub(x) as usize,
-                style,
+                underline,
+                "─",
+                row.right(),
+                Style::new().fg(FAINT.color()),
             );
         }
     }
-
-    let (lines, take) = match info.tab {
-        Tab::Health => (health_lines(health), Some(info::health_take(health).0)),
-        Tab::Weather => weather_lines(weather, today),
-    };
-
-    // MIMO's take, between the face and the tabs.
-    if let Some(take) = take {
-        let y = layout.face.bottom();
-        if y < layout.tabs.y {
-            let width = (take.chars().count() as u16).min(stage.width);
-            let x = stage.x + stage.width.saturating_sub(width) / 2;
-            buf.set_stringn(x, y, take, width as usize, Style::new().fg(TEXT.color()));
+    for (tab, x, w) in positions {
+        let on = tab == selected;
+        let mut style = Style::new().fg(if on { EYE } else { DIM }.color());
+        if on {
+            style = style.add_modifier(Modifier::BOLD);
+            for ux in x..x + w {
+                put(
+                    buf,
+                    ux,
+                    underline,
+                    "━",
+                    row.right(),
+                    Style::new().fg(EYE.color()),
+                );
+            }
         }
+        put(buf, x + 1, row.y, tab.label(), row.right(), style);
     }
+}
 
-    let body = layout.body;
+/// A rounded frame with a note in its bottom edge; returns the inside.
+fn frame(buf: &mut Buffer, area: Rect, note: &str) -> Rect {
+    if area.width < 4 || area.height < 3 {
+        return area;
+    }
+    let style = Style::new().fg(FAINT.color());
+    let (l, r, t, b) = (area.x, area.right() - 1, area.y, area.bottom() - 1);
+    for x in l + 1..r {
+        put(buf, x, t, "─", area.right(), style);
+        put(buf, x, b, "─", area.right(), style);
+    }
+    for y in t + 1..b {
+        put(buf, l, y, "│", area.right(), style);
+        put(buf, r, y, "│", area.right(), style);
+    }
+    put(buf, l, t, "╭", area.right(), style);
+    put(buf, r, t, "╮", area.right(), style);
+    put(buf, l, b, "╰", area.right(), style);
+    put(buf, r, b, "╯", area.right(), style);
+    if !note.is_empty() && area.width > 8 {
+        let note = format!(" {note} ");
+        let width = note.chars().count() as u16;
+        let x = r.saturating_sub(width + 1).max(l + 2);
+        put(buf, x, b, &note, r, Style::new().fg(DIM.color()));
+    }
+    Rect::new(l + 3, t + 1, area.width.saturating_sub(6), area.height - 2)
+}
+
+fn draw_lines(buf: &mut Buffer, area: Rect, lines: &[Line]) {
+    // Vertically centered when there is room to spare, but never cramped.
+    let spare = area.height.saturating_sub(lines.len() as u16);
+    let top = area.y + (spare / 2).min(1);
     let label_width = lines
         .iter()
         .map(|l| l.label.chars().count())
         .max()
-        .unwrap_or(0) as u16
-        + 2;
+        .unwrap_or(0) as u16;
+    let label_width = if label_width == 0 { 0 } else { label_width + 2 };
     for (i, l) in lines.iter().enumerate() {
-        let y = body.y + i as u16;
-        if y >= body.bottom() {
+        let y = top + i as u16;
+        if y >= area.bottom() {
             break;
         }
-        buf.set_stringn(
-            body.x,
+        put(
+            buf,
+            area.x,
             y,
             &l.label,
-            body.width as usize,
+            area.right(),
             Style::new().fg(DIM.color()),
         );
-        let mut x = body.x + label_width;
-        if let Some(share) = l.bar {
-            const CELLS: usize = 12;
-            let filled = (share * CELLS as f32).round() as usize;
-            let color = if l.label == tr("battery", "batería") {
-                match share {
-                    s if s <= 0.15 => HOT,
-                    s if s <= 0.35 => WARM,
-                    _ => EYE,
-                }
-            } else {
-                match share {
-                    s if s >= 0.9 => HOT,
-                    s if s >= 0.7 => WARM,
-                    _ => EYE,
-                }
+        let mut x = area.x + label_width;
+        if let Some((share, full_is_good)) = l.bar {
+            let filled = (share * BAR as f32).round() as usize;
+            let color = match (full_is_good, share) {
+                (true, s) if s <= 0.15 => HOT,
+                (true, s) if s <= 0.35 => WARM,
+                (false, s) if s >= 0.9 => HOT,
+                (false, s) if s >= 0.7 => WARM,
+                _ => EYE,
             };
-            let bar = "▮".repeat(filled);
-            let rest = "▯".repeat(CELLS - filled);
-            if x < body.right() {
-                buf.set_stringn(
-                    x,
-                    y,
-                    &bar,
-                    body.right().saturating_sub(x) as usize,
-                    Style::new().fg(color.color()),
-                );
-                let rx = x + filled as u16;
-                if rx < body.right() {
-                    buf.set_stringn(
-                        rx,
-                        y,
-                        &rest,
-                        body.right().saturating_sub(rx) as usize,
-                        Style::new().fg(FAINT.color()),
-                    );
-                }
-            }
-            x += CELLS as u16 + 2;
-        }
-        if x < body.right() {
-            buf.set_stringn(
+            put(
+                buf,
                 x,
                 y,
-                &l.value,
-                body.right().saturating_sub(x) as usize,
-                Style::new().fg(TEXT.color()),
+                &"▮".repeat(filled),
+                area.right(),
+                Style::new().fg(color.color()),
             );
+            put(
+                buf,
+                x + filled as u16,
+                y,
+                &"▯".repeat(BAR - filled),
+                area.right(),
+                Style::new().fg(FAINT.color()),
+            );
+            x += BAR as u16 + 2;
+        }
+        put(
+            buf,
+            x,
+            y,
+            &l.value,
+            area.right(),
+            Style::new().fg(TEXT.color()),
+        );
+    }
+}
+
+fn draw_face(buf: &mut Buffer, area: Rect, app: &App, size: f32) {
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
+    let mut canvas = PixelCanvas::new(area.width, area.height);
+    let face = Face::fit(canvas.width(), canvas.height(), size);
+    eyes::draw_face(&mut canvas, &face, &app.mimo, EYE);
+    canvas.render(area, buf);
+}
+
+/// The breathing break: MIMO big in the middle, swelling and shrinking.
+fn draw_breathing(buf: &mut Buffer, area: Rect, app: &App, breathing: &Breathing) {
+    let text_rows = 4.min(area.height);
+    let face_area = Rect::new(area.x, area.y, area.width, area.height - text_rows);
+    let scale = breathing.t.map_or(0.75, Breathing::scale);
+    draw_face(buf, face_area, app, 0.34 * scale);
+    let y = face_area.bottom();
+    let text = Style::new().fg(TEXT.color());
+    let dim = Style::new().fg(DIM.color());
+    match breathing.t {
+        Some(t) => {
+            let (phase, _, left) = Breathing::phase(t);
+            let word = match phase {
+                Breath::In => tr("breathe in", "inhala"),
+                Breath::Hold => tr("hold", "sostén"),
+                Breath::Out => tr("breathe out", "exhala"),
+            };
+            centered(
+                buf,
+                area,
+                y,
+                &format!("{word} · {left}"),
+                text.add_modifier(Modifier::BOLD),
+            );
+            let cycle = (t / (info::IN + info::HOLD + info::OUT)) as u32;
+            let dots: Vec<&str> = (0..info::CYCLES)
+                .map(|i| if i <= cycle { "●" } else { "○" })
+                .collect();
+            centered(
+                buf,
+                area,
+                y + 1,
+                &dots.join(" "),
+                Style::new().fg(EYE.color()),
+            );
+        }
+        None => {
+            let first = match breathing.finished {
+                Some(_) => tr("well done", "bien hecho"),
+                None => tr(
+                    "a minute to breathe with mimo",
+                    "un minuto para respirar con mimo",
+                ),
+            };
+            centered(buf, area, y, first, text.add_modifier(Modifier::BOLD));
+            let second = match breathing.finished {
+                Some(tip) => info::tip(tip).to_string(),
+                None => format!(
+                    "{} {:.0} · {} {:.0} · {} {:.0}",
+                    tr("in", "inhala"),
+                    info::IN,
+                    tr("hold", "sostén"),
+                    info::HOLD,
+                    tr("out", "exhala"),
+                    info::OUT
+                ),
+            };
+            centered(buf, area, y + 1, &second, dim);
+        }
+    }
+}
+
+pub fn draw(buf: &mut Buffer, stage: Rect, app: &App, tab: Tab, breathing: &Breathing) {
+    let layout = InfoLayout::new(stage);
+    draw_tabs(buf, layout.tabs, tab);
+
+    let note = match tab {
+        Tab::Today => tr("f focus · :goal 4h", "f enfoque · :meta 4h"),
+        Tab::Health => tr("read locally", "leído en local"),
+        Tab::Network if app.net.running() => "",
+        Tab::Network => tr("space: test", "espacio: medir"),
+        Tab::Weather if matches!(app.weather.state, State::Off) => "",
+        Tab::Weather => tr(
+            "open-meteo.com · :city <name>",
+            "open-meteo.com · :ciudad <nombre>",
+        ),
+        Tab::Breathe if breathing.t.is_some() => tr("space: stop", "espacio: parar"),
+        Tab::Breathe => tr("space: start", "espacio: empezar"),
+    };
+
+    if tab == Tab::Breathe {
+        // MIMO is the content: one frame around everything below the tabs.
+        let top = layout.face.y.min(layout.panel.y);
+        let width = PANEL.min(stage.width);
+        let left = stage.x + (stage.width - width) / 2;
+        let area = Rect::new(left, top, width, stage.bottom().saturating_sub(top));
+        let inside = frame(buf, area, note);
+        draw_breathing(buf, inside, app, breathing);
+        return;
+    }
+
+    let lines = match tab {
+        Tab::Today => today_lines(&app.focus, &app.now()),
+        Tab::Health => health_lines(&app.health.health),
+        Tab::Network => network_lines(&app.net),
+        Tab::Weather => weather_lines(&app.weather, app.today()),
+        Tab::Breathe => Vec::new(),
+    };
+    // The panel as tall as its lines (plus frame and a line of air each
+    // side), and everything centered in the room there is.
+    let layout = layout.fit(lines.len() as u16 + 4);
+    draw_face(buf, layout.face, app, 0.3);
+    if let Some((take, _)) = app.info_take(tab) {
+        let take_style = Style::new().fg(TEXT.color());
+        let lines = wrap(take, layout.take.width.max(1) as usize);
+        for (i, text) in lines.iter().enumerate().take(layout.take.height as usize) {
+            centered(buf, layout.take, layout.take.y + i as u16, text, take_style);
         }
     }
 
-    if info.tab == Tab::Weather && !matches!(weather.state, State::Off) {
-        let note = tr(
-            "data: open-meteo.com · :city <name> to change",
-            "datos: open-meteo.com · :ciudad <nombre> para cambiar",
+    let inside = frame(buf, layout.panel, note);
+    draw_lines(buf, inside, &lines);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wraps_at_spaces() {
+        assert_eq!(
+            wrap("todo tranquilo por aquí", 10),
+            vec!["todo", "tranquilo", "por aquí"]
         );
-        let y = stage.bottom().saturating_sub(1);
-        if y > body.y + lines.len() as u16 {
-            let width = (note.chars().count() as u16).min(stage.width);
-            let x = stage.x + stage.width.saturating_sub(width) / 2;
-            buf.set_stringn(x, y, note, width as usize, Style::new().fg(FAINT.color()));
+    }
+
+    #[test]
+    fn every_tab_draws_at_any_size_without_panicking() {
+        let app = App::default();
+        for (w, h) in [(120, 40), (80, 22), (60, 16), (30, 8), (12, 4), (1, 1)] {
+            let stage = Rect::new(0, 1, w, h);
+            let mut buf = Buffer::empty(Rect::new(0, 0, w, h + 2));
+            for tab in Tab::ALL {
+                for t in [None, Some(5.0)] {
+                    let breathing = Breathing {
+                        t,
+                        finished: Some(1),
+                    };
+                    draw(&mut buf, stage, &app, tab, &breathing);
+                }
+            }
         }
+    }
+
+    #[test]
+    fn tabs_are_clickable_where_they_are_drawn() {
+        let layout = InfoLayout::new(Rect::new(0, 1, 90, 24));
+        let mut buf = Buffer::empty(Rect::new(0, 0, 90, 26));
+        draw_tabs(&mut buf, layout.tabs, Tab::Today);
+        for (tab, x, _) in tab_positions(layout.tabs) {
+            assert_eq!(layout.tab_at(x + 1, layout.tabs.y), Some(tab));
+        }
+        assert_eq!(layout.tab_at(0, layout.tabs.y), None);
     }
 }

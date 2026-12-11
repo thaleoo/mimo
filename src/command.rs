@@ -74,6 +74,8 @@ const WORDS: &[(&str, &str)] = &[
     ("computer", "equipo"),
     ("weather", "clima"),
     ("city", "ciudad"),
+    ("network", "red"),
+    ("breathe", "respira"),
     ("quit", "salir"),
 ];
 
@@ -107,6 +109,8 @@ fn canonical(word: &str) -> &str {
         "equipo" | "sistema" | "pc" => "computer",
         "clima" | "tiempo" => "weather",
         "ciudad" => "city",
+        "red" | "internet" | "ping" | "velocidad" => "network",
+        "respira" | "respirar" | "respiración" => "breathe",
         "salir" | "chao" | "adiós" | "adios" => "quit",
         "sí" | "si" | "encender" => "on",
         "apagar" | "no" => "off",
@@ -154,10 +158,10 @@ pub fn help() -> &'static str {
     tr(
         "home · games · screensavers · settings · play <name> · random · \
 music · next · volume <0-10> · mute · focus [label] · pause · goal 4h · today · week · \
-info · weather · city <name> · sleep · pet · dress · quit",
+info · weather · network · breathe · city <name> · sleep · pet · dress · quit",
         "inicio · juegos · salvapantallas · ajustes · jugar <nombre> · azar · \
 música · siguiente · volumen <0-10> · silencio · enfoque [etiqueta] · pausa · meta 4h · \
-hoy · semana · info · clima · ciudad <nombre> · dormir · acariciar · vestir · salir",
+hoy · semana · info · clima · red · respira · ciudad <nombre> · dormir · acariciar · vestir · salir",
     )
 }
 
@@ -239,6 +243,8 @@ pub fn parse(text: &str) -> Option<Command> {
         "info" if alone => Command::Info(None),
         "computer" | "system" | "health" if alone => Command::Info(Some(crate::info::Tab::Health)),
         "weather" | "forecast" if alone => Command::Info(Some(crate::info::Tab::Weather)),
+        "network" | "speed" | "latency" if alone => Command::Info(Some(crate::info::Tab::Network)),
+        "breathe" | "breath" if alone => Command::Info(Some(crate::info::Tab::Breathe)),
         "city" if !alone => match rest {
             ["off"] | ["none"] => Command::City(None),
             words => Command::City(Some(words.join(" "))),
@@ -361,6 +367,14 @@ mod tests {
             parse("clima"),
             Some(Command::Info(Some(crate::info::Tab::Weather)))
         );
+        assert_eq!(
+            parse("respira"),
+            Some(Command::Info(Some(crate::info::Tab::Breathe)))
+        );
+        assert_eq!(
+            parse("internet"),
+            Some(Command::Info(Some(crate::info::Tab::Network)))
+        );
     }
 
     #[test]
@@ -386,7 +400,7 @@ mod tests {
         assert_eq!(complete("play bre").as_deref(), Some("play breakout"));
         assert_eq!(complete("music o").as_deref(), Some("music on"));
         assert_eq!(complete("vo").as_deref(), Some("volume"));
-        assert_eq!(complete("Bre").as_deref(), Some("breakout"));
+        assert_eq!(complete("Gam").as_deref(), Some("games"));
         assert_eq!(complete("İ"), None, "no slicing through odd letters");
         assert_eq!(complete("games"), None, "already complete");
         crate::lang::set(Lang::Es);

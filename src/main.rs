@@ -13,6 +13,7 @@ mod info;
 mod lang;
 mod menu;
 mod mimo;
+mod net;
 mod options;
 mod settings;
 mod sound;

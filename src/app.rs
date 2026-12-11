@@ -11,11 +11,12 @@ use crate::events::{Input, Mouse, Pointer};
 use crate::focus::{self, Focus};
 use crate::health::{self, Sampler};
 use crate::home::Home;
-use crate::info::{self as info_room, Info, Tab};
+use crate::info::{self as info_room, Info, InfoKey, Tab};
 use crate::lang::{self, tr};
 use crate::menu::Menu;
 use crate::mimo::personality::{Personality, Wish};
 use crate::mimo::{Expression, Mimo};
+use crate::net::{self, Check};
 use crate::options::{Options, Row};
 use crate::settings::Settings;
 use crate::sound::{self, Sfx};
@@ -76,6 +77,8 @@ pub struct App {
     /// How the computer is doing, and the weather.
     pub health: Sampler,
     pub weather: Service,
+    /// The internet check, run only when asked.
+    pub net: Check,
     /// MIMO's last take on the info tab, to react when it changes.
     take: Option<&'static str>,
 }
@@ -103,6 +106,7 @@ impl Default for App {
             since_input: 0.0,
             health: Sampler::default(),
             weather: Service::new("", false),
+            net: Check::default(),
             take: None,
         }
     }
@@ -189,6 +193,31 @@ impl App {
     /// Today's date, for things like the moon.
     pub fn today(&self) -> chrono::NaiveDate {
         self.now.date_naive()
+    }
+
+    pub fn now(&self) -> DateTime<Local> {
+        self.now
+    }
+
+    /// What MIMO makes of what a tab of the info room shows.
+    pub fn info_take(&self, tab: Tab) -> Option<(&'static str, Expression)> {
+        match tab {
+            Tab::Today => Some(info_room::today_take(
+                self.focus.today(&self.now),
+                self.focus.goal,
+                self.focus.is_active(),
+            )),
+            Tab::Health => Some(info_room::health_take(&self.health.health)),
+            Tab::Network => match &self.net.state {
+                net::State::Idle => None,
+                net::State::Running(_) => {
+                    Some((tr("measuring…", "midiendo…"), Expression::Curious))
+                }
+                net::State::Done(report) => Some(info_room::network_take(report)),
+            },
+            Tab::Weather => self.weather.weather().map(info_room::weather_take),
+            Tab::Breathe => None,
+        }
     }
 
     pub fn open_options(&mut self) {
@@ -311,7 +340,7 @@ impl App {
             KeyCode::Char('2') => self.open(Hall::Screensavers),
             KeyCode::Char('3') => self.open(Hall::Games),
             KeyCode::Char('4') => self.open_options(),
-            KeyCode::Char('5') => self.open_info(Tab::Health),
+            KeyCode::Char('5') => self.open_info(Tab::Today),
             KeyCode::Char(':') => self.open_bar(),
             KeyCode::Char('f') if matches!(self.view, View::Home | View::Menu(_)) => {
                 self.toggle_focus()
@@ -672,7 +701,7 @@ impl App {
                     self.personality.feel(Expression::Confused, 1.0);
                 }
             }
-            Command::Info(tab) => self.open_info(tab.unwrap_or(Tab::Health)),
+            Command::Info(tab) => self.open_info(tab.unwrap_or(Tab::Today)),
             Command::City(city) => {
                 // As typed (the parser lower-cases everything): what
                 // follows the first word.
@@ -725,12 +754,27 @@ impl App {
                     self.play(kind, false);
                 }
             }
-            View::Info(info) => {
-                if info.on_key(code) {
+            View::Info(info) => match info.on_key(code) {
+                InfoKey::TabChanged => {
                     sound::cue(Sfx::Tick);
                     self.take = None;
                 }
-            }
+                InfoKey::Act => match info.tab {
+                    Tab::Breathe => {
+                        info.breathing.toggle();
+                        sound::cue(Sfx::Choose);
+                    }
+                    Tab::Network if !self.net.running() => {
+                        self.net.start();
+                        sound::cue(Sfx::Choose);
+                        self.personality.feel(Expression::Curious, 1.0);
+                    }
+                    Tab::Today => self.toggle_focus(),
+                    Tab::Weather => self.weather.refresh(),
+                    _ => {}
+                },
+                InfoKey::Nothing => {}
+            },
             View::Options(_) if code == KeyCode::Char('n') && self.settings.music => {
                 sound::next_track();
                 self.personality.feel(Expression::Curious, 1.0);
@@ -834,7 +878,7 @@ impl App {
                 if let (Some(tab), Pointer::Press) = (tab, mouse.kind)
                     && tab != info.tab
                 {
-                    info.tab = tab;
+                    *info = Info::new(tab);
                     self.take = None;
                     sound::cue(Sfx::Tick);
                 }
@@ -963,6 +1007,9 @@ impl App {
 
         // The computer and the weather, kept up to date in the background.
         self.weather.update(dt);
+        if self.net.update().is_some() {
+            sound::cue(Sfx::Point);
+        }
         match self.health.update(dt) {
             Some(health::Change::PluggedIn) => {
                 self.personality.feel(Expression::Happy, 1.5);
@@ -1019,13 +1066,23 @@ impl App {
                 let (x, y) = OptionsLayout::new(self.stage).gaze_to(options.selected);
                 self.mimo.look(x, y);
             }
+            View::Info(info) if info.tab == Tab::Breathe => {
+                // Breathing along with you, looking straight out.
+                self.mimo.look(0.0, 0.0);
+                if info.breathing.t.is_some() {
+                    self.personality.engaged();
+                }
+                if info.breathing.update(dt) {
+                    sound::cue(Sfx::Win);
+                    self.personality.feel(Expression::Happy, 2.5);
+                }
+            }
             View::Info(info) => {
                 // MIMO reads along, and reacts when its take changes.
-                self.mimo.look(0.0, 0.8);
-                let take = match info.tab {
-                    Tab::Health => Some(info_room::health_take(&self.health.health)),
-                    Tab::Weather => self.weather.weather().map(info_room::weather_take),
-                };
+                let (x, y) = InfoLayout::new(self.stage).gaze();
+                self.mimo.look(x, y);
+                let tab = info.tab;
+                let take = self.info_take(tab);
                 if let Some((text, feeling)) = take
                     && self.take != Some(text)
                 {
@@ -1072,6 +1129,8 @@ impl App {
                 };
             }
             View::Home => true,
+            // Nothing on while breathing: just the eyes, swelling and easing.
+            View::Info(info) if info.tab == Tab::Breathe => return Outfit::NONE,
             View::Info(info) if info.tab == Tab::Weather => {
                 // Dressed for the weather it is reading about.
                 if let Some(w) = self.weather.weather() {
@@ -1163,11 +1222,21 @@ impl App {
                 ("esc", tr("back", "volver")),
                 ("q", tr("quit", "salir")),
             ],
-            View::Info(_) => vec![
-                ("←→", tr("tabs", "pestañas")),
-                ("esc", tr("back", "volver")),
-                ("q", tr("quit", "salir")),
-            ],
+            View::Info(info) => {
+                let mut hints = vec![("←→", tr("tabs", "pestañas"))];
+                let act = match info.tab {
+                    Tab::Today => Some(tr("focus", "enfoque")),
+                    Tab::Health => None,
+                    Tab::Network => Some(tr("test", "medir")),
+                    Tab::Weather => Some(tr("refresh", "actualizar")),
+                    Tab::Breathe => Some(tr("breathe", "respirar")),
+                };
+                if let Some(act) = act {
+                    hints.push((tr("space", "espacio"), act));
+                }
+                hints.extend([("esc", tr("back", "volver")), ("q", tr("quit", "salir"))]);
+                hints
+            }
             View::Options(_) => {
                 let mut hints = vec![
                     ("↑↓", tr("choose", "elegir")),

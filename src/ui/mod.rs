@@ -69,15 +69,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
             crate::sound::available(),
             &app.mimo,
         ),
-        View::Info(info) => info::draw(
-            buf,
-            stage,
-            info,
-            &app.health.health,
-            &app.weather,
-            app.today(),
-            &app.mimo,
-        ),
+        View::Info(room) => info::draw(buf, stage, app, room.tab, &room.breathing),
         View::Home => {
             let mut canvas = PixelCanvas::new(stage.width, stage.height);
             let face = app.home.face((canvas.width(), canvas.height()));

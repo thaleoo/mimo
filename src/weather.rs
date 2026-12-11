@@ -137,6 +137,16 @@ impl Service {
         self.next = REFRESH;
     }
 
+    /// Asks again now (unless a request is on its way or no city is set).
+    pub fn refresh(&mut self) {
+        if !self.city.is_empty() && self.rx.is_none() {
+            self.next = 0.0;
+            if !matches!(self.state, State::Ready(_)) {
+                self.state = State::Loading;
+            }
+        }
+    }
+
     pub fn weather(&self) -> Option<&Weather> {
         match &self.state {
             State::Ready(weather) => Some(weather),

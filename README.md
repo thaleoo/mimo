@@ -59,18 +59,27 @@ MIMO also notices when you come back to its terminal window after a while.
 
 ## Info
 
-`5` (or `:info`) opens a room with tabs to glance at, and MIMO's own take
-on each:
+`5` (or `:info`) opens a room with tabs (←→, tab or a click). MIMO sits
+beside a framed panel (above it in a narrow terminal) and gives its own
+take on each. Space does the tab's thing.
 
+- **Today:** your focus time against the goal, what you're on, time by
+  label and the week as a little bar chart. Space starts or pauses focus.
 - **Computer:** system, uptime, CPU, memory, disk, battery and
   temperature, read locally from `/proc` and `/sys` (Linux). MIMO reacts
   anywhere when you plug in the charger or the battery runs low.
+- **Network** (`:network`, `:red`): only when you press space, it times a
+  TCP connection to Cloudflare, Google and Quad9 (best of three), a DNS
+  lookup, and a 10 MB download from speed.cloudflare.com.
 - **Weather:** `:city Bogotá` (or `:ciudad …`) and MIMO shows the weather
   now and for three days, sunrise and sunset, from
   [Open-Meteo](https://open-meteo.com) (free, no account). Only the city's
   name is sent, at most every 30 minutes, and only once you set one;
-  `:city off` stops it. MIMO dresses for it. The moon's phase is worked out
-  locally, city or not.
+  `:city off` stops it, space asks again. MIMO dresses for it. The moon's
+  phase is worked out locally, city or not.
+- **Breathe** (`:breathe`, `:respira`): a one-minute break. MIMO's eyes
+  swell as you breathe in (4 s), hold (4 s) and ease out (6 s), four
+  times, then it suggests something small for the body.
 
 ## Focus
 

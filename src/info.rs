@@ -10,43 +10,209 @@ use crate::weather::{self, Sky, Weather};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
+    /// Your day: focus time, blocks, the week.
     #[default]
+    Today,
     Health,
+    Network,
     Weather,
+    /// A one-minute breathing break.
+    Breathe,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 2] = [Tab::Health, Tab::Weather];
+    pub const ALL: [Tab; 5] = [
+        Tab::Today,
+        Tab::Health,
+        Tab::Network,
+        Tab::Weather,
+        Tab::Breathe,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
+            Tab::Today => tr("today", "hoy"),
             Tab::Health => tr("computer", "equipo"),
+            Tab::Network => tr("network", "red"),
             Tab::Weather => tr("weather", "clima"),
+            Tab::Breathe => tr("breathe", "respira"),
         }
     }
+}
+
+/// Breathing in, holding, breathing out: seconds of each.
+pub const IN: f32 = 4.0;
+pub const HOLD: f32 = 4.0;
+pub const OUT: f32 = 6.0;
+pub const CYCLES: u32 = 4;
+const CYCLE: f32 = IN + HOLD + OUT;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Breath {
+    In,
+    Hold,
+    Out,
+}
+
+/// A breathing break in progress (or just finished).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Breathing {
+    /// Seconds since it started; `None` when not breathing.
+    pub t: Option<f32>,
+    /// Set when a full break was done, with the tip to show.
+    pub finished: Option<usize>,
+}
+
+impl Breathing {
+    pub fn total() -> f32 {
+        CYCLE * CYCLES as f32
+    }
+
+    /// The phase, how far into it (0..1) and whole seconds left in it.
+    pub fn phase(t: f32) -> (Breath, f32, u32) {
+        let c = t % CYCLE;
+        let (phase, start, length) = if c < IN {
+            (Breath::In, 0.0, IN)
+        } else if c < IN + HOLD {
+            (Breath::Hold, IN, HOLD)
+        } else {
+            (Breath::Out, IN + HOLD, OUT)
+        };
+        let into = (c - start) / length;
+        (phase, into, (length - (c - start)).ceil() as u32)
+    }
+
+    /// How big MIMO's eyes are: they swell breathing in, shrink breathing out.
+    pub fn scale(t: f32) -> f32 {
+        let ease = |x: f32| 0.5 - 0.5 * (x * std::f32::consts::PI).cos();
+        match Breathing::phase(t) {
+            (Breath::In, into, _) => 0.6 + 0.4 * ease(into),
+            (Breath::Hold, _, _) => 1.0,
+            (Breath::Out, into, _) => 1.0 - 0.4 * ease(into),
+        }
+    }
+
+    /// Advances; returns true the moment a whole break is done.
+    pub fn update(&mut self, dt: f32) -> bool {
+        let Some(t) = &mut self.t else {
+            return false;
+        };
+        *t += dt;
+        if *t >= Breathing::total() {
+            self.t = None;
+            self.finished = Some(fastrand::usize(..TIPS));
+            return true;
+        }
+        false
+    }
+
+    pub fn toggle(&mut self) {
+        self.t = match self.t {
+            Some(_) => None,
+            None => Some(0.0),
+        };
+        self.finished = None;
+    }
+}
+
+const TIPS: usize = 6;
+
+/// Something small for the body, after breathing.
+pub fn tip(i: usize) -> &'static str {
+    match i % TIPS {
+        0 => tr(
+            "roll your shoulders a few times",
+            "gira los hombros unas veces",
+        ),
+        1 => tr(
+            "look at something far away for 20 s",
+            "mira algo lejano durante 20 s",
+        ),
+        2 => tr("a glass of water?", "¿un vaso de agua?"),
+        3 => tr(
+            "stand up and stretch your back",
+            "ponte de pie y estira la espalda",
+        ),
+        4 => tr(
+            "open and close your hands slowly",
+            "abre y cierra las manos despacio",
+        ),
+        _ => tr(
+            "relax your jaw and your brow",
+            "relaja la mandíbula y el ceño",
+        ),
+    }
+}
+
+/// What a key in the info room did.
+#[derive(Debug, PartialEq, Eq)]
+pub enum InfoKey {
+    TabChanged,
+    /// Space or enter: the tab's action (breathe, test the network).
+    Act,
+    Nothing,
 }
 
 #[derive(Default)]
 pub struct Info {
     pub tab: Tab,
+    pub breathing: Breathing,
 }
 
 impl Info {
     pub fn new(tab: Tab) -> Info {
-        Info { tab }
+        Info {
+            tab,
+            ..Info::default()
+        }
     }
 
-    /// ←→ or tab switch tabs. Returns whether the tab changed.
-    pub fn on_key(&mut self, key: KeyCode) -> bool {
+    pub fn on_key(&mut self, key: KeyCode) -> InfoKey {
         let i = Tab::ALL.iter().position(|&t| t == self.tab).unwrap_or(0);
         let n = Tab::ALL.len();
         let next = match key {
             KeyCode::Left | KeyCode::Char('h') | KeyCode::BackTab => (i + n - 1) % n,
             KeyCode::Right | KeyCode::Char('l') | KeyCode::Tab => (i + 1) % n,
-            _ => return false,
+            KeyCode::Char(' ') | KeyCode::Enter => return InfoKey::Act,
+            _ => return InfoKey::Nothing,
         };
         self.tab = Tab::ALL[next];
-        true
+        // Leaving the tab ends the breathing.
+        self.breathing = Breathing::default();
+        InfoKey::TabChanged
+    }
+}
+
+/// What MIMO makes of your day so far.
+pub fn today_take(done: u32, goal: Option<u32>, active: bool) -> (&'static str, Expression) {
+    match goal {
+        Some(goal) if done >= goal => (
+            tr("goal done today!", "¡meta cumplida hoy!"),
+            Expression::Excited,
+        ),
+        Some(goal) if done * 2 >= goal => {
+            (tr("past halfway", "más de la mitad"), Expression::Happy)
+        }
+        _ if active => (tr("we're on it", "en eso estamos"), Expression::Curious),
+        _ if done < 60 => (
+            tr("a fresh day · f to focus", "día nuevo · f para enfocarte"),
+            Expression::Neutral,
+        ),
+        _ => (tr("good going", "vas bien"), Expression::Happy),
+    }
+}
+
+/// What MIMO makes of the network test.
+pub fn network_take(report: &crate::net::Report) -> (&'static str, Expression) {
+    match report.best() {
+        None => (
+            tr("is the internet there?", "¿hay internet?"),
+            Expression::Confused,
+        ),
+        Some(ms) if ms < 30.0 => (tr("lightning fast", "rapidísimo"), Expression::Excited),
+        Some(ms) if ms < 90.0 => (tr("all good", "todo bien"), Expression::Happy),
+        Some(ms) if ms < 200.0 => (tr("a bit slow", "algo lento"), Expression::Neutral),
+        Some(_) => (tr("sloooow", "leeento"), Expression::Sleepy),
     }
 }
 
@@ -138,13 +304,33 @@ mod tests {
     use crate::health::Battery;
 
     #[test]
-    fn tabs_wrap_around() {
+    fn tabs_wrap_around_and_space_acts() {
         let mut info = Info::default();
-        assert!(info.on_key(KeyCode::Right));
-        assert_eq!(info.tab, Tab::Weather);
-        assert!(info.on_key(KeyCode::Right));
-        assert_eq!(info.tab, Tab::Health);
-        assert!(!info.on_key(KeyCode::Up));
+        assert_eq!(info.on_key(KeyCode::Left), InfoKey::TabChanged);
+        assert_eq!(info.tab, Tab::Breathe);
+        assert_eq!(info.on_key(KeyCode::Right), InfoKey::TabChanged);
+        assert_eq!(info.tab, Tab::Today);
+        assert_eq!(info.on_key(KeyCode::Char(' ')), InfoKey::Act);
+        assert_eq!(info.on_key(KeyCode::Up), InfoKey::Nothing);
+    }
+
+    #[test]
+    fn breathing_goes_in_hold_out_and_ends_with_a_tip() {
+        assert_eq!(Breathing::phase(0.5).0, Breath::In);
+        assert_eq!(Breathing::phase(IN + 1.0).0, Breath::Hold);
+        let (phase, _, left) = Breathing::phase(IN + HOLD + 0.5);
+        assert_eq!((phase, left), (Breath::Out, 6));
+        assert!((Breathing::scale(0.0) - 0.6).abs() < 1e-3);
+        assert!((Breathing::scale(IN + 1.0) - 1.0).abs() < 1e-3);
+        let mut b = Breathing::default();
+        assert!(!b.update(1.0), "not started");
+        b.toggle();
+        let mut done = false;
+        for _ in 0..((Breathing::total() + 1.0) * 10.0) as usize {
+            done |= b.update(0.1);
+        }
+        assert!(done && b.t.is_none() && b.finished.is_some());
+        assert!(!tip(b.finished.unwrap()).is_empty());
     }
 
     #[test]
