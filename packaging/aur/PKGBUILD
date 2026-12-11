@@ -14,8 +14,8 @@ provides=('mimo-pet')
 conflicts=('mimo-pet')
 source_x86_64=("$url/releases/download/v$pkgver/mimo-pet-x86_64-unknown-linux-gnu.tar.xz")
 source_aarch64=("$url/releases/download/v$pkgver/mimo-pet-aarch64-unknown-linux-gnu.tar.xz")
-sha256sums_x86_64=('SKIP')
-sha256sums_aarch64=('SKIP')
+sha256sums_x86_64=('404968413965898764144de9975cb3a9285cedafed2ef778e3e197167be9b419')
+sha256sums_aarch64=('9a9dcade642a644f02cabd40e9f6026bd9cb278a4e0a867069a31aee4c1f5cd4')
 
 package() {
   cd "mimo-pet-$CARCH-unknown-linux-gnu"

@@ -1,0 +1,19 @@
+pkgbase = mimo-pet-bin
+	pkgdesc = A small creature for your terminal: two eyes, lo-fi music, focus time, games and breaks
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://github.com/thaleoo/mimo
+	arch = x86_64
+	arch = aarch64
+	license = MIT
+	depends = alsa-lib
+	depends = gcc-libs
+	depends = glibc
+	provides = mimo-pet
+	conflicts = mimo-pet
+	source_x86_64 = https://github.com/thaleoo/mimo/releases/download/v0.1.0/mimo-pet-x86_64-unknown-linux-gnu.tar.xz
+	sha256sums_x86_64 = 404968413965898764144de9975cb3a9285cedafed2ef778e3e197167be9b419
+	source_aarch64 = https://github.com/thaleoo/mimo/releases/download/v0.1.0/mimo-pet-aarch64-unknown-linux-gnu.tar.xz
+	sha256sums_aarch64 = 9a9dcade642a644f02cabd40e9f6026bd9cb278a4e0a867069a31aee4c1f5cd4
+
+pkgname = mimo-pet-bin
