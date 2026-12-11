@@ -984,7 +984,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "mimo"
+name = "mimo-pet"
 version = "0.1.0"
 dependencies = [
  "chrono",

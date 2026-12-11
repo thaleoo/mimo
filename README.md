@@ -1,15 +1,37 @@
 # mimo
 
-A little creature that lives in your terminal. It has no mouth and no
-purpose: just a pair of eyes that blink, look around, react to you, get
-bored, entertain themselves and eventually fall asleep.
+A little creature that lives in your terminal and keeps you company while
+you work: just a pair of expressive eyes that blink, look around, react to
+you, get bored, entertain themselves and eventually fall asleep. It plays
+made-up lo-fi music, keeps count of your focus time without countdowns,
+invites you to a break, a game or a minute of breathing, and talks in a
+robot voice when you ask it to. In English or Spanish.
+
+## Install
 
 ```sh
-cargo run --release
+cargo install mimo-pet
+mimo
 ```
 
+The package is `mimo-pet`; the command it installs is `mimo`. It needs
+Rust 1.88 or newer.
+
+Sound goes through the system's audio. On Linux that needs ALSA's
+development files to build: `sudo apt install libasound2-dev` (Debian,
+Ubuntu), `sudo dnf install alsa-lib-devel` (Fedora), `sudo pacman -S
+alsa-lib` (Arch). Without them, or if you'd rather have a quiet MIMO:
+
+```sh
+cargo install mimo-pet --no-default-features
+```
+
+From a checkout: `cargo run --release`.
+
 Best in a terminal with truecolor (it falls back to 256 colors when
-`COLORTERM` doesn't say `truecolor`), mouse support, and at least 24×8 cells.
+`COLORTERM` doesn't say `truecolor`), mouse support, and at least 24×8
+cells. In terminals that report key releases (kitty, foot, WezTerm,
+Ghostty, Alacritty) held keys in the games move without the repeat delay.
 
 ## Rooms
 
@@ -32,14 +54,14 @@ Best in a terminal with truecolor (it falls back to 256 colors when
 | ------------ | ------------ | ----------------------------------------- |
 | anywhere     | `1` `2` `3`  | home, screensavers, games                 |
 |              | `4`          | settings                                  |
-|              | `5`          | info: computer and weather                |
+|              | `5`          | info: focus, today, repo, computer…       |
 |              | `:`          | command bar                               |
 |              | `esc`        | one step back                             |
 |              | `q`          | quit                                      |
 | home         | `space`      | pet MIMO                                  |
 |              | `← → ↑ ↓`    | make it look somewhere (also `h j k l`)   |
 |              | `e`          | cycle through its expressions             |
-| a hall       | `← →` `enter`| choose and start                          |
+| a hall       | arrows `enter`| choose and start                         |
 |              | `m`          | let MIMO pick                             |
 | screensavers | `← →`        | previous / next screensaver               |
 | aquarium     | `space`      | drop a snack                              |
@@ -112,10 +134,13 @@ take on each. Space does the tab's thing.
 You decide how much effective time you want today and when to pause;
 MIMO keeps count. Nothing is detected automatically and nothing nags.
 
-- `f` at home (or `:focus [label]`, `:enfoque [etiqueta]`, `:sigue`)
-  starts a block; `f` again or `:pause` pauses it. Quitting pauses too.
+- `f` at home or in the info room (or `:focus [label]`, `:enfoque
+  [etiqueta]`, `:sigue`) starts a block; `f` again or `:pause` takes a
+  rest. `:away` marks an interruption, `:end` ends the session, and
+  quitting ends it too. The **Focus** tab in the info room shows it all.
 - `:goal 4h` (also `90m`, `1h30`) sets today's goal; `:goal off` clears it.
-  The header shows `▸ 1h 05m / 4h` while focusing, `‖` while paused.
+  The header shows `▸ 1h 05m / 4h` while focusing, `‖` resting, `↯`
+  interrupted.
 - `:today` shows the day by label; `:week` a little bar per day.
 - While you focus MIMO stays with you: it doesn't doze off or wander to
   a screensaver. After 50 minutes in one block it invites you, once, to
@@ -124,8 +149,9 @@ MIMO keeps count. Nothing is detected automatically and nothing nags.
   you were still at it: `:yes` counts it all, `:no` takes the time away
   out.
 
-Each day is a text file in `~/.local/share/mimo/focus/` (`start end
-label` per line, plus the goal), easy to read or delete.
+Each day is a text file in `~/.local/share/mimo/focus/`: `start end
+label` per focus block, `rest start end` and `away start end` per pause,
+`energy time level` per check-in, plus the goal. Easy to read or delete.
 
 ## Wardrobe
 
@@ -145,6 +171,10 @@ Press `:` anywhere and a line opens at the bottom. Type and press enter:
 - `pong`, `play fish`, `voyage`… any activity by name; `play` or `random`
   for a surprise
 - `music`, `music off`, `next`, `volume 7`, `mute`, `unmute`
+- `focus [label]`, `pause`, `away`, `end`, `goal 4h`, `energy 4`, `today`,
+  `week`
+- `info`, `repo`, `weather`, `network`, `breathe`, `city <name>`
+- `say <text>`, `dress`, `undress`
 - `sleep`, `wake`, `pet`, `hello`, `love`, `help`, `quit`
 
 Commands work in Spanish too (`juegos`, `jugar pecera`, `música no`,
@@ -183,10 +213,22 @@ shows in the header when one starts, and `n` in the settings skips ahead.
 - `sound/`: a tiny synthesizer (`synth.rs`), the sound catalog (`sfx.rs`)
   and the mixer that runs on the audio thread (`engine.rs`).
 - `events.rs` + `main.rs`: a non-blocking ~30 fps loop with mouse and focus.
+- `focus.rs`, `info.rs`, `health.rs`, `repo.rs`, `net.rs`, `weather.rs`:
+  the focus time and the info room's tabs. `sound/speech.rs`: the voice.
 
 ```sh
 cargo test                                   # unit tests
 cargo test preview -- --ignored --nocapture  # print every expression as text
 ```
 
-Ideas and direction: [`docs/roadmap.md`](docs/roadmap.md).
+## Privacy
+
+MIMO keeps everything on your machine: settings in
+`~/.config/mimo/settings`, focus days in `~/.local/share/mimo/focus/`.
+It only goes online in two cases, both yours to start: the weather, once
+you set a city (only the city's name goes to Open-Meteo), and the network
+check, when you press space in its tab.
+
+## License
+
+MIT, see [`LICENSE`](LICENSE).

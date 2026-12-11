@@ -3,6 +3,9 @@
 //! talks to it through a channel with [`cue`] and [`configure`], which do
 //! nothing when there is no sound device (or in tests).
 
+// Without the `sound` feature nothing plays, but the mixer stays (and
+// is tested).
+#[cfg_attr(not(feature = "sound"), allow(dead_code))]
 mod engine;
 mod lofi;
 mod sfx;
@@ -10,69 +13,96 @@ mod speech;
 mod synth;
 
 use std::sync::OnceLock;
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::Sender;
 
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{FromSample, SizedSample};
-
+use engine::Command;
 pub use engine::Mix;
-use engine::{Command, Engine};
 pub use sfx::Sfx;
 
 static SENDER: OnceLock<Sender<Command>> = OnceLock::new();
 
-/// Keeps the audio stream alive; sound stops when it is dropped.
-pub struct Audio {
-    _stream: cpal::Stream,
+#[cfg(feature = "sound")]
+mod device {
+    use std::sync::mpsc::channel;
+
+    use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+    use cpal::{FromSample, SizedSample};
+
+    use super::SENDER;
+    use super::engine::{Engine, Mix};
+
+    /// Keeps the audio stream alive; sound stops when it is dropped.
+    pub struct Audio {
+        _stream: cpal::Stream,
+    }
+
+    /// Opens the default output device. `None` if there is no usable device.
+    pub fn start(mix: Mix) -> Option<Audio> {
+        let host = cpal::default_host();
+        let device = host.default_output_device()?;
+        let supported = device.default_output_config().ok()?;
+        let format = supported.sample_format();
+        let config = supported.config();
+        let (tx, rx) = channel();
+        let engine = Engine::new(config.sample_rate as f32, rx, mix);
+        let channels = config.channels as usize;
+        let stream = match format {
+            cpal::SampleFormat::F32 => build::<f32>(&device, config, engine, channels),
+            cpal::SampleFormat::I16 => build::<i16>(&device, config, engine, channels),
+            cpal::SampleFormat::U16 => build::<u16>(&device, config, engine, channels),
+            cpal::SampleFormat::I32 => build::<i32>(&device, config, engine, channels),
+            _ => None,
+        }?;
+        stream.play().ok()?;
+        // Only the first stream gets to talk; there is only ever one.
+        let _ = SENDER.set(tx);
+        Some(Audio { _stream: stream })
+    }
+
+    fn build<T>(
+        device: &cpal::Device,
+        config: cpal::StreamConfig,
+        mut engine: Engine,
+        channels: usize,
+    ) -> Option<cpal::Stream>
+    where
+        T: SizedSample + FromSample<f32>,
+    {
+        device
+            .build_output_stream(
+                config,
+                move |out: &mut [T], _| {
+                    for frame in out.chunks_mut(channels.max(1)) {
+                        let value = T::from_sample(engine.next_sample());
+                        frame.fill(value);
+                    }
+                },
+                // Audio hiccups are not worth interrupting anyone for.
+                |_| {},
+                None,
+            )
+            .ok()
+    }
 }
 
-/// Opens the default output device. `None` if there is no usable device.
-pub fn start(mix: Mix) -> Option<Audio> {
-    let host = cpal::default_host();
-    let device = host.default_output_device()?;
-    let supported = device.default_output_config().ok()?;
-    let format = supported.sample_format();
-    let config = supported.config();
-    let (tx, rx) = channel();
-    let engine = Engine::new(config.sample_rate as f32, rx, mix);
-    let channels = config.channels as usize;
-    let stream = match format {
-        cpal::SampleFormat::F32 => build::<f32>(&device, config, engine, channels),
-        cpal::SampleFormat::I16 => build::<i16>(&device, config, engine, channels),
-        cpal::SampleFormat::U16 => build::<u16>(&device, config, engine, channels),
-        cpal::SampleFormat::I32 => build::<i32>(&device, config, engine, channels),
-        _ => None,
-    }?;
-    stream.play().ok()?;
-    // Only the first stream gets to talk; there is only ever one.
-    let _ = SENDER.set(tx);
-    Some(Audio { _stream: stream })
+/// Built without the `sound` feature: MIMO stays quiet.
+#[cfg(not(feature = "sound"))]
+mod device {
+    use super::engine::Mix;
+
+    pub struct Audio;
+
+    // Like the real one, it is dropped on the way out (nothing to stop).
+    impl Drop for Audio {
+        fn drop(&mut self) {}
+    }
+
+    pub fn start(_mix: Mix) -> Option<Audio> {
+        None
+    }
 }
 
-fn build<T>(
-    device: &cpal::Device,
-    config: cpal::StreamConfig,
-    mut engine: Engine,
-    channels: usize,
-) -> Option<cpal::Stream>
-where
-    T: SizedSample + FromSample<f32>,
-{
-    device
-        .build_output_stream(
-            config,
-            move |out: &mut [T], _| {
-                for frame in out.chunks_mut(channels.max(1)) {
-                    let value = T::from_sample(engine.next_sample());
-                    frame.fill(value);
-                }
-            },
-            // Audio hiccups are not worth interrupting anyone for.
-            |_| {},
-            None,
-        )
-        .ok()
-}
+pub use device::start;
 
 /// Plays a sound, if sound is on and its category is enabled.
 pub fn cue(sfx: Sfx) {
