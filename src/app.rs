@@ -79,6 +79,8 @@ pub struct App {
     pub weather: Service,
     /// The internet check, run only when asked.
     pub net: Check,
+    /// Seconds left to type an energy level after `c` (or `:energy`).
+    energy_asking: f32,
     /// MIMO's last take on the info tab, to react when it changes.
     take: Option<&'static str>,
 }
@@ -107,6 +109,7 @@ impl Default for App {
             health: Sampler::default(),
             weather: Service::new("", false),
             net: Check::default(),
+            energy_asking: 0.0,
             take: None,
         }
     }
@@ -138,7 +141,7 @@ impl App {
 
     /// On the way out: an open focus block is paused, so it is saved.
     pub fn shutdown(&mut self) {
-        self.focus.pause(Local::now());
+        self.focus.end(Local::now());
     }
 
     /// Records the terminal size the last frame was drawn at.
@@ -202,6 +205,15 @@ impl App {
     /// What MIMO makes of what a tab of the info room shows.
     pub fn info_take(&self, tab: Tab) -> Option<(&'static str, Expression)> {
         match tab {
+            Tab::Focus => {
+                let since = self.focus.since().unwrap_or(0);
+                let lasted = self
+                    .now
+                    .time()
+                    .num_seconds_from_midnight()
+                    .saturating_sub(since);
+                Some(info_room::focus_take(self.focus.state(), lasted))
+            }
             Tab::Today => Some(info_room::today_take(
                 self.focus.today(&self.now),
                 self.focus.goal,
@@ -335,14 +347,25 @@ impl App {
             self.go_home();
         }
 
+        // Right after `c`, a number is your energy.
+        if self.energy_asking > 0.0 {
+            if let KeyCode::Char(c @ '1'..='5') = key.code {
+                self.check_in(c as u8 - b'0');
+                return;
+            }
+            self.energy_asking = 0.0;
+        }
+
         match key.code {
             KeyCode::Char('1') => self.go_home(),
             KeyCode::Char('2') => self.open(Hall::Screensavers),
             KeyCode::Char('3') => self.open(Hall::Games),
             KeyCode::Char('4') => self.open_options(),
-            KeyCode::Char('5') => self.open_info(Tab::Today),
+            KeyCode::Char('5') => self.open_info(Tab::Focus),
             KeyCode::Char(':') => self.open_bar(),
-            KeyCode::Char('f') if matches!(self.view, View::Home | View::Menu(_)) => {
+            KeyCode::Char('f')
+                if matches!(self.view, View::Home | View::Menu(_) | View::Info(_)) =>
+            {
                 self.toggle_focus()
             }
             KeyCode::Esc => self.back(),
@@ -407,14 +430,14 @@ impl App {
     }
 
     fn pause_focus(&mut self) {
-        match self.focus.pause(self.now) {
+        match self.focus.rest(self.now) {
             Some(seconds) => {
                 sound::cue(Sfx::Back);
                 self.personality.feel(Expression::Happy, 1.0);
                 self.notify(
                     format!(
                         "{} · {} {}",
-                        tr("paused", "en pausa"),
+                        tr("a rest", "descanso"),
                         focus::short(seconds),
                         tr("this block", "este bloque"),
                     ),
@@ -437,6 +460,86 @@ impl App {
         } else {
             self.start_focus(None);
         }
+    }
+
+    /// Something pulled you out: the time stops counting as focus, and
+    /// as a rest you chose.
+    fn interrupt_focus(&mut self) {
+        if self.focus.state() == focus::State::Idle {
+            self.notify(
+                tr(
+                    "not focusing · :focus to start",
+                    "no estás en enfoque · :enfoque para empezar",
+                ),
+                2.5,
+            );
+            return;
+        }
+        self.focus.interrupt(self.now);
+        sound::cue(Sfx::Back);
+        self.personality.feel(Expression::Curious, 1.2);
+        self.notify(
+            tr(
+                "interrupted · space or f to come back",
+                "interrupción · espacio o f para volver",
+            ),
+            3.0,
+        );
+    }
+
+    fn end_focus(&mut self) {
+        if self.focus.state() == focus::State::Idle {
+            return;
+        }
+        self.focus.end(self.now);
+        sound::cue(Sfx::Choose);
+        self.personality.feel(Expression::Happy, 1.5);
+        self.notify(
+            format!(
+                "{} · {} {}",
+                tr("session over", "sesión terminada"),
+                tr("today", "hoy"),
+                self.focus_progress()
+            ),
+            4.0,
+        );
+    }
+
+    fn ask_energy(&mut self) {
+        self.energy_asking = 5.0;
+        self.personality.feel(Expression::Curious, 1.0);
+        self.notify(
+            tr(
+                "your energy? 1 (low) to 5 (high)",
+                "¿tu energía? 1 (baja) a 5 (alta)",
+            ),
+            5.0,
+        );
+    }
+
+    fn check_in(&mut self, level: u8) {
+        self.energy_asking = 0.0;
+        self.focus.check_in(self.now, level);
+        sound::cue(Sfx::Tick);
+        let (text, feeling) = match level {
+            1 | 2 => (
+                tr(
+                    "noted · low energy, a rest?",
+                    "anotado · energía baja, ¿un descanso?",
+                ),
+                Expression::Sleepy,
+            ),
+            3 => (
+                tr("noted · steady", "anotado · constante"),
+                Expression::Neutral,
+            ),
+            _ => (
+                tr("noted · full steam!", "anotado · ¡con toda!"),
+                Expression::Excited,
+            ),
+        };
+        self.personality.feel(feeling, 1.5);
+        self.notify(format!("{text} ({level}/5)"), 3.0);
     }
 
     /// `2h 05m / 4h`, or just the time when there is no goal.
@@ -671,6 +774,10 @@ impl App {
             }
             Command::Focus(label) => self.start_focus(label.as_deref()),
             Command::Pause => self.pause_focus(),
+            Command::Interrupt => self.interrupt_focus(),
+            Command::End => self.end_focus(),
+            Command::Energy(Some(level)) => self.check_in(level),
+            Command::Energy(None) => self.ask_energy(),
             Command::Goal(goal) => {
                 self.focus.set_goal(self.now, goal);
                 let text = match goal {
@@ -701,7 +808,7 @@ impl App {
                     self.personality.feel(Expression::Confused, 1.0);
                 }
             }
-            Command::Info(tab) => self.open_info(tab.unwrap_or(Tab::Today)),
+            Command::Info(tab) => self.open_info(tab.unwrap_or(Tab::Focus)),
             Command::City(city) => {
                 // As typed (the parser lower-cases everything): what
                 // follows the first word.
@@ -754,6 +861,15 @@ impl App {
                     self.play(kind, false);
                 }
             }
+            View::Info(info) if info.tab == Tab::Focus && code == KeyCode::Char('a') => {
+                self.interrupt_focus()
+            }
+            View::Info(info) if info.tab == Tab::Focus && code == KeyCode::Char('e') => {
+                self.end_focus()
+            }
+            View::Info(info) if info.tab == Tab::Focus && code == KeyCode::Char('c') => {
+                self.ask_energy()
+            }
             View::Info(info) => match info.on_key(code) {
                 InfoKey::TabChanged => {
                     sound::cue(Sfx::Tick);
@@ -769,7 +885,7 @@ impl App {
                         sound::cue(Sfx::Choose);
                         self.personality.feel(Expression::Curious, 1.0);
                     }
-                    Tab::Today => self.toggle_focus(),
+                    Tab::Today | Tab::Focus => self.toggle_focus(),
                     Tab::Weather => self.weather.refresh(),
                     _ => {}
                 },
@@ -973,6 +1089,7 @@ impl App {
         // Focusing: MIMO stays with you (no naps, no wandering off), and
         // speaks up for the goal or after a long stretch.
         self.since_input += dt;
+        self.energy_asking = (self.energy_asking - dt).max(0.0);
         if self.focus.is_active() {
             self.personality.engaged();
         }
@@ -1169,12 +1286,18 @@ impl App {
         let mood = self.personality.mood(&self.mimo);
         let music = self.settings.sound && self.settings.music && sound::available();
         let track = sound::now_playing().filter(|_| music);
-        let mood = if self.focus.is_active() {
-            format!("▸ {} · {mood}", self.focus_progress())
-        } else if self.focus.today(&self.now) > 0 || self.focus.goal.is_some() {
-            format!("‖ {} · {mood}", self.focus_progress())
-        } else {
-            mood.to_string()
+        let mark = match self.focus.state() {
+            focus::State::Focus => Some("▸"),
+            focus::State::Rest => Some("‖"),
+            focus::State::Away => Some("↯"),
+            focus::State::Idle if self.focus.today(&self.now) > 0 || self.focus.goal.is_some() => {
+                Some("·")
+            }
+            focus::State::Idle => None,
+        };
+        let mood = match mark {
+            Some(mark) => format!("{mark} {} · {mood}", self.focus_progress()),
+            None => mood.to_string(),
         };
         let mood = match track {
             // The track's name shows a while after it starts, then just ♪.
@@ -1224,7 +1347,22 @@ impl App {
             ],
             View::Info(info) => {
                 let mut hints = vec![("←→", tr("tabs", "pestañas"))];
+                if info.tab == Tab::Focus {
+                    let act = match self.focus.state() {
+                        focus::State::Focus => tr("rest", "descanso"),
+                        _ => tr("focus", "enfoque"),
+                    };
+                    return vec![
+                        ("←→", tr("tabs", "pestañas")),
+                        (tr("space", "espacio"), act),
+                        ("a", tr("away", "interrupción")),
+                        ("e", tr("end", "terminar")),
+                        ("c", tr("energy", "energía")),
+                        ("esc", tr("back", "volver")),
+                    ];
+                }
                 let act = match info.tab {
+                    Tab::Focus => None,
                     Tab::Today => Some(tr("focus", "enfoque")),
                     Tab::Health => None,
                     Tab::Network => Some(tr("test", "medir")),

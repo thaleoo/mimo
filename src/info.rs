@@ -10,8 +10,10 @@ use crate::weather::{self, Sky, Weather};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
-    /// Your day: focus time, blocks, the week.
+    /// Being focused: the session going on now, notomate-style.
     #[default]
+    Focus,
+    /// Your day: focus time, blocks, the week.
     Today,
     Health,
     Network,
@@ -21,7 +23,8 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 5] = [
+    pub const ALL: [Tab; 6] = [
+        Tab::Focus,
         Tab::Today,
         Tab::Health,
         Tab::Network,
@@ -31,6 +34,7 @@ impl Tab {
 
     pub fn label(self) -> &'static str {
         match self {
+            Tab::Focus => tr("focus", "enfoque"),
             Tab::Today => tr("today", "hoy"),
             Tab::Health => tr("computer", "equipo"),
             Tab::Network => tr("network", "red"),
@@ -183,6 +187,27 @@ impl Info {
     }
 }
 
+/// What MIMO makes of the session: keeping you company in each state.
+pub fn focus_take(state: crate::focus::State, lasted: u32) -> (&'static str, Expression) {
+    use crate::focus::State;
+    match state {
+        State::Idle => (
+            tr("shall we? · space", "¿empezamos? · espacio"),
+            Expression::Neutral,
+        ),
+        State::Focus if lasted >= crate::focus::BREAK_AFTER => (
+            tr("a long stretch · a rest?", "un buen rato · ¿descanso?"),
+            Expression::Sleepy,
+        ),
+        State::Focus => (tr("right here with you", "aquí contigo"), Expression::Happy),
+        State::Rest => (
+            tr("rest · i'll mind the time", "descansa · yo cuido el tiempo"),
+            Expression::Happy,
+        ),
+        State::Away => (tr("i'll wait for you", "te espero"), Expression::Curious),
+    }
+}
+
 /// What MIMO makes of your day so far.
 pub fn today_take(done: u32, goal: Option<u32>, active: bool) -> (&'static str, Expression) {
     match goal {
@@ -309,7 +334,7 @@ mod tests {
         assert_eq!(info.on_key(KeyCode::Left), InfoKey::TabChanged);
         assert_eq!(info.tab, Tab::Breathe);
         assert_eq!(info.on_key(KeyCode::Right), InfoKey::TabChanged);
-        assert_eq!(info.tab, Tab::Today);
+        assert_eq!(info.tab, Tab::Focus);
         assert_eq!(info.on_key(KeyCode::Char(' ')), InfoKey::Act);
         assert_eq!(info.on_key(KeyCode::Up), InfoKey::Nothing);
     }

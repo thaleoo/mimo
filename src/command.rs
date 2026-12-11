@@ -35,6 +35,12 @@ pub enum Command {
     Week,
     /// Yes or no, to MIMO's question after a long silence.
     Answer(bool),
+    /// Something pulled you out of focus.
+    Interrupt,
+    /// Ends the focus session (focus or pause).
+    End,
+    /// How your energy is, 1 to 5; `None` asks.
+    Energy(Option<u8>),
     /// The info room, on one of its tabs.
     Info(Option<crate::info::Tab>),
     /// Where to ask the weather for; `None` stops asking.
@@ -75,6 +81,9 @@ const WORDS: &[(&str, &str)] = &[
     ("weather", "clima"),
     ("city", "ciudad"),
     ("network", "red"),
+    ("away", "fuera"),
+    ("end", "terminar"),
+    ("energy", "energía"),
     ("breathe", "respira"),
     ("quit", "salir"),
 ];
@@ -109,6 +118,9 @@ fn canonical(word: &str) -> &str {
         "equipo" | "sistema" | "pc" => "computer",
         "clima" | "tiempo" => "weather",
         "ciudad" => "city",
+        "fuera" | "interrupción" | "interrupcion" => "away",
+        "terminar" | "fin" => "end",
+        "energía" | "energia" => "energy",
         "red" | "internet" | "ping" | "velocidad" => "network",
         "respira" | "respirar" | "respiración" => "breathe",
         "salir" | "chao" | "adiós" | "adios" => "quit",
@@ -157,10 +169,10 @@ const KINDS: &[(Kind, &[&str])] = &[
 pub fn help() -> &'static str {
     tr(
         "home · games · screensavers · settings · play <name> · random · \
-music · next · volume <0-10> · mute · focus [label] · pause · goal 4h · today · week · \
+music · next · volume <0-10> · mute · focus [label] · pause · away · end · energy 1-5 · goal 4h · today · week · \
 info · weather · network · breathe · city <name> · sleep · pet · dress · quit",
         "inicio · juegos · salvapantallas · ajustes · jugar <nombre> · azar · \
-música · siguiente · volumen <0-10> · silencio · enfoque [etiqueta] · pausa · meta 4h · \
+música · siguiente · volumen <0-10> · silencio · enfoque [etiqueta] · pausa · fuera · terminar · energía 1-5 · meta 4h · \
 hoy · semana · info · clima · red · respira · ciudad <nombre> · dormir · acariciar · vestir · salir",
     )
 }
@@ -234,7 +246,17 @@ pub fn parse(text: &str) -> Option<Command> {
         "dress" | "outfit" | "clothes" if alone => Command::Dress,
         "undress" if alone => Command::Undress,
         "focus" | "work" => Command::Focus((!alone).then(|| rest.join(" "))),
-        "pause" | "break" | "stop" if alone => Command::Pause,
+        "pause" | "break" | "stop" | "rest" if alone => Command::Pause,
+        "away" | "interrupt" | "interrupted" if alone => Command::Interrupt,
+        "end" | "finish" if alone => Command::End,
+        "energy" => match rest {
+            [] => Command::Energy(None),
+            [n] => match n.parse::<u8>() {
+                Ok(level @ 1..=5) => Command::Energy(Some(level)),
+                _ => return None,
+            },
+            _ => return None,
+        },
         "goal" if rest.len() == 1 => match arg? {
             "off" | "none" => Command::Goal(None),
             time => Command::Goal(Some(crate::focus::parse_duration(time)?)),
@@ -356,6 +378,10 @@ mod tests {
         assert_eq!(parse("meta 1h30"), Some(Command::Goal(Some(90 * 60))));
         assert_eq!(parse("goal off"), Some(Command::Goal(None)));
         assert_eq!(parse("pausa"), Some(Command::Pause));
+        assert_eq!(parse("fuera"), Some(Command::Interrupt));
+        assert_eq!(parse("terminar"), Some(Command::End));
+        assert_eq!(parse("energía 4"), Some(Command::Energy(Some(4))));
+        assert_eq!(parse("energy 9"), None);
         assert_eq!(parse("sí"), Some(Command::Answer(true)));
         assert_eq!(parse("no"), Some(Command::Answer(false)));
         assert_eq!(

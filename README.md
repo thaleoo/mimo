@@ -63,6 +63,14 @@ MIMO also notices when you come back to its terminal window after a while.
 beside a framed panel (above it in a narrow terminal) and gives its own
 take on each. Space does the tab's thing.
 
+- **Focus** (first tab), notomate-style: time comes from what you say
+  you are doing, never from a countdown. Three states: **focus**, a
+  **rest** you chose (space toggles them) and an **interruption** (`a`,
+  or `:away` / `:fuera`), when the world pulls you out. `e` ends the
+  session, `c` then 1–5 notes your energy (`:energy 4`). The panel shows
+  the state and since when, today's effective time in big digits, the day
+  as a strip coloured by state, the rests and interruptions, and your
+  energy. MIMO keeps you company in each state.
 - **Today:** your focus time against the goal, what you're on, time by
   label and the week as a little bar chart. Space starts or pauses focus.
 - **Computer:** system, uptime, CPU, memory, disk, battery and
