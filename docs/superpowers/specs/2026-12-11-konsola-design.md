@@ -14,7 +14,9 @@ corriendo, y la ficha del juego con más detalle.
 - Pantalla con marco de consola que muestra el juego en foco **corriendo
   en modo demo**, con los juegos reales.
 - Ficha del juego en foco: nombre, de qué trata (una o dos líneas),
-  controles y récord de la sesión.
+  controles, récord y partidas jugadas.
+- Histórico real: los récords se guardan en disco y sobreviven entre
+  sesiones.
 - MIMO sigue presente: se asoma sobre el estante y mira el cartucho
   elegido.
 - Mismo manejo que hoy: ←→ elegir, enter jugar, m mimo elige, esc
@@ -24,7 +26,6 @@ corriendo, y la ficha del juego con más detalle.
 
 - La sala de salvapantallas no cambia.
 - Sin soporte de control (gamepad) ni de Stream Deck.
-- Récords solo de la sesión: no se guardan en disco.
 - Las reglas de los juegos no cambian.
 
 ## Lo que no puede pasar
@@ -71,7 +72,8 @@ animaciones nuevas.
 - **Ficha:** a la derecha de la pantalla. Nombre en grande o resaltado;
   la descripción breve que ya existe (`blurb`) y una descripción nueva de
   una o dos líneas por juego, en inglés y español; los controles, tomados
-  de `Activity::hints()`; el récord de la sesión si hay uno.
+  de `Activity::hints()`; el récord con su fecha y las partidas jugadas
+  («récord 7 · 11 dic · 23 partidas»), si hay.
 - **Estante:** fila de cartuchos sobre una repisa. Cada cartucho tiene un
   color propio y una etiqueta corta (letras o un ícono pequeño). El
   elegido sube una fila y su etiqueta se aviva. El de «mimo elige» lleva
@@ -118,11 +120,23 @@ completa, como hoy. Al volver con esc, el foco queda en ese cartucho.
 Igual que hoy (`m` o el cartucho «?»): la mirada de MIMO salta entre
 cartuchos y termina levantando uno, que luego se inserta.
 
-### Récords de la sesión
+### Histórico
 
-La app guarda el mejor puntaje por juego mientras corre. Cada juego
-expone su récord (todos ya lo llevan internamente) y la app lo actualiza
-al salir del juego.
+- Un archivo de texto en la carpeta de datos (`paths::data()`, junto a
+  `focus/`): `records`, una línea por juego:
+  `pong 7 2026-12-11 23` (clave estable del juego, mejor puntaje, fecha en
+  que se logró, partidas jugadas). Fácil de leer, editar o borrar, como
+  los días de enfoque. Líneas raras se ignoran.
+- Cada juego expone su puntaje de la partida (todos ya lo llevan). Al
+  terminar una partida, o al salir del juego con una partida empezada, la
+  app suma una partida y, si superó el récord, lo actualiza con la fecha
+  de hoy, y guarda el archivo.
+- Si se bate un récord, MIMO lo celebra (se emociona y lo dice en el
+  aviso de la barra).
+- Las partidas de la demo nunca cuentan.
+- Las claves de juego son fijas en inglés (`simon`, `shells`, `mole`,
+  `runner`, `breakout`, `catch`, `pong`), no dependen del idioma.
+- En pong el puntaje es tu marcador en la partida contra MIMO.
 
 ## Piezas que se tocan
 
@@ -135,8 +149,9 @@ al salir del juego.
 - `src/activities/mod.rs`: `Activity::demo_key`, `Activity::best`,
   descripción larga por juego.
 - `src/sound`: forma de silenciar las señales durante la demo.
-- `src/app/`: récords de la sesión; el selector de juegos usa el nuevo
-  dibujo.
+- Nuevo `src/records.rs`: leer, actualizar y escribir el histórico.
+- `src/app/`: registrar partidas y récords; el selector de juegos usa el
+  nuevo dibujo.
 
 ## Pruebas
 
@@ -147,6 +162,8 @@ al salir del juego.
 - La demo no emite sonidos ni cambia al MIMO real.
 - Los clics en cartuchos eligen y el clic en el elegido inicia el juego.
 - Las descripciones nuevas caben en la ficha en ambos idiomas.
+- El histórico se lee y escribe sin perder datos, ignora líneas rotas, y
+  la demo no lo toca.
 
 ## Lo que queda a criterio de quien construye
 
